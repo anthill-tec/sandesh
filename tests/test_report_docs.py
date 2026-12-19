@@ -29,6 +29,7 @@ from sandesh import mcp_server  # noqa: E402
 
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
 _CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_README = os.path.join(_REPO_ROOT, "README.md")
 
 
 def _read(path):
@@ -177,6 +178,56 @@ class McpDocsNameSandeshReportTest(unittest.IsolatedAsyncioTestCase):
         if "sandesh_report" not in text:
             self.fail("the sandesh://usage resource must name the sandesh_report tool; "
                       "it does not")
+
+
+class McpDocsSayReportsAreNotYetSentTest(unittest.IsolatedAsyncioTestCase):
+    """§S1 (no sending yet): the MCP server's ``instructions`` and the ``sandesh_report``
+    row of ``sandesh://usage`` say the tool stores the setting only and the sending
+    arrives in a later release."""
+
+    def test_server_instructions_say_sending_arrives_in_a_later_release(self):
+        text = _normalized(mcp_server.mcp.instructions or "")
+        _assert_matches(self, r"sandesh_report[^.]*\bstores?\b", text,
+                        "the instructions must say sandesh_report stores the setting")
+        _assert_matches(self, r"later release", text,
+                        "the instructions must say the sending arrives in a later release")
+
+    async def test_usage_resource_report_row_says_sending_arrives_in_a_later_release(self):
+        contents = list(await mcp_server.mcp.read_resource("sandesh://usage"))
+        text = contents[0].content
+        if not isinstance(text, str):
+            self.fail(f"sandesh://usage must serve text, got {type(text).__name__}")
+        rows = [ln for ln in text.splitlines()
+                if ln.startswith("| **`sandesh_report`**")]
+        self.assertEqual(len(rows), 1, "sandesh://usage has one sandesh_report tool row")
+        _assert_matches(self, r"later release", _normalized(rows[0]),
+                        "the sandesh_report row must say the sending arrives in a later release")
+
+
+# ---------------------------------------------------------------------------
+# README.md — the MCP tool list
+# ---------------------------------------------------------------------------
+
+class ReadmeListsSandeshReportTest(unittest.TestCase):
+    """§S5: the README's MCP tool count and list include ``sandesh_report``."""
+
+    def setUp(self):
+        self.readme = _normalized(_read(_README))
+
+    def test_readme_names_sandesh_report(self):
+        if "sandesh_report" not in self.readme:
+            self.fail("README.md must list the sandesh_report MCP tool; it does not")
+
+    def test_readme_no_longer_counts_twelve_mcp_tools(self):
+        for stale in ("12 mcp tools", "twelve tools"):
+            with self.subTest(stale=stale):
+                if stale in self.readme:
+                    self.fail(f"README.md still says {stale!r}; it must count the MCP "
+                              "tools with sandesh_report")
+
+    def test_readme_counts_thirteen_mcp_tools(self):
+        _assert_matches(self, r"\b(13|thirteen) (mcp )?tools\b", self.readme,
+                        "README.md must count 13 MCP tools")
 
 
 if __name__ == "__main__":

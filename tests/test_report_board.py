@@ -362,5 +362,49 @@ class ReportBoardRefusedUrlTest(_ReportBoardBase):
         self.assertEqual(self._stored(), BOARD)
 
 
+class ReportBoardRefusedWhitespaceAndMalformedUrlTest(_ReportBoardBase):
+    """AC2: a board with whitespace or a control character anywhere in it (which
+    ``urlsplit`` would silently strip) and a board ``urlsplit`` cannot parse are
+    refused with a ``ValueError`` naming the requirement, and the stored value
+    (a board, or none) is unchanged."""
+
+    WHITESPACE = [
+        "http://h/a\nb",
+        "http://h/\tx",
+        "http://h/a b",
+        "http://h/a\rb",
+        "http://h\x00/a",
+        "http://h/a\x7fb",
+        "http://h:38\t49/",
+    ]
+
+    def _assert_refused(self, board, *needles):
+        with self.assertRaises(ValueError) as ctx:
+            s.set_report_board(self.con, PROJECT, MAINLINE, board)
+        message = str(ctx.exception).lower()
+        for needle in needles:
+            self.assertIn(needle, message)
+        return message
+
+    def test_inner_whitespace_or_control_characters_are_refused_leaving_a_stored_board(self):
+        self._seed(SEEDED)
+        for board in self.WHITESPACE:
+            with self.subTest(board=board):
+                self._assert_refused(board, "whitespace", "control")
+                self.assertEqual(self._stored(), SEEDED)
+
+    def test_inner_whitespace_or_control_characters_are_refused_leaving_no_board(self):
+        for board in self.WHITESPACE:
+            with self.subTest(board=board):
+                self._assert_refused(board, "whitespace", "control")
+                self.assertIsNone(self._stored())
+
+    def test_an_unparsable_ipv6_host_is_refused_as_not_a_valid_url(self):
+        self._seed(SEEDED)
+        message = self._assert_refused("http://[::1", "report board is not a valid url")
+        self.assertIn("ipv6", message, "the refusal keeps urlsplit's reason")
+        self.assertEqual(self._stored(), SEEDED)
+
+
 if __name__ == "__main__":
     unittest.main()

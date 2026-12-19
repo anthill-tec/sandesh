@@ -318,5 +318,39 @@ class ReportCliHumanModeTest(_ReportCliFixture):
         self.assertNotIn(_BOARD, line, "a cleared board is not printed")
 
 
+class ReportCliHumanUsageErrorTest(_ReportCliFixture):
+    """Human mode: the combinations argparse cannot express (a write without ``--by``,
+    ``--by`` alone) fail like argparse's own usage errors — exit 2, the ``report``
+    usage line, then ``sandesh report: error: …`` on stderr — and write nothing."""
+
+    def assert_human_usage_error(self, argv, needle):
+        proc = self.run_cli(argv)
+        self.assertEqual(proc.returncode, 2, f"stdout={proc.stdout!r}, stderr={proc.stderr!r}")
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(proc.stdout, "", "a human usage error prints nothing on stdout")
+        lines = proc.stderr.splitlines()
+        self.assertTrue(lines and lines[0].startswith("usage: ") and " report " in lines[0],
+                        f"stderr must open with the report usage line; stderr={proc.stderr!r}")
+        self.assertTrue(lines[-1].startswith("sandesh report: error: "),
+                        f"stderr must end with the error line; stderr={proc.stderr!r}")
+        self.assertIn(needle, lines[-1])
+
+    def test_board_without_by_prints_the_usage_line(self):
+        self.assert_human_usage_error(["report", "--project", _PROJECT, "--board", _BOARD],
+                                      "--by")
+        self.assertIsNone(self.stored_board())
+
+    def test_off_without_by_prints_the_usage_line(self):
+        self.store_board(_BOARD)
+        self.assert_human_usage_error(["report", "--project", _PROJECT, "--off"], "--by")
+        self.assertEqual(self.stored_board(), _BOARD)
+
+    def test_by_alone_prints_the_usage_line(self):
+        self.store_board(_BOARD)
+        self.assert_human_usage_error(
+            ["report", "--project", _PROJECT, "--by", _MAINLINE], "--board")
+        self.assertEqual(self.stored_board(), _BOARD)
+
+
 if __name__ == "__main__":
     unittest.main()
