@@ -172,6 +172,13 @@ a message with a body file, a read receipt and a registered admin.
 with `[migrate]` installed, a fresh store has every packaged migration recorded and none pending.
 Its other AC7 tests (a second `connect()` raises nothing and works) pass unchanged.
 
+**Approved existing-test edit (added in cycle 1, a gap-analysis miss):** in
+`tests/test_migrate.py`, `MigrateBaselineAdoptionTest` (5 tests) and
+`MigrateCheckPendingExitsNonZeroTest` (4 tests) build their "pre-yoyo" or "pending" store with
+`setup()`, which assumed `connect()` leaves a new store unrecorded; AC1 records it. Their fixtures
+build that store by hand at `0001`'s shape instead (as `tests/test_install.py`'s fixture does),
+unrecorded. Every assertion is kept.
+
 **Other existing tests:** none is pre-approved. The suites that build stores by hand
 (`tests/test_install.py`, `tests/test_consolidation.py`, `tests/test_consolidate_skip.py`) and
 the migration suites must pass unchanged. A test that pins *when* a store migrates, or the output
