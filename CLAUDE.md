@@ -80,7 +80,7 @@ sandesh/                         (this repo — source of truth)
 │   ├── notify.py       the blocking mailbox watcher (run() + a thin main; final AXI envelope in machine mode)
 │   ├── mcp_server.py   the MCP adapter (13 tools; optional [mcp] extra)
 │   ├── migrate.py      the yoyo-backed migration engine (optional [migrate] extra)
-│   ├── migrations/     0001-baseline … 0006-project-report-board (+ rollbacks)
+│   ├── migrations/     0001-baseline … 0006-project-report-board, 0007-store-identity (+ rollbacks)
 │   ├── schema/current-schema.json   committed snapshot (CI gate: == migrate --dump-schema)
 │   └── data/usage-scenarios.md      the sandesh://usage MCP resource content
 ├── integrations/pi/    the Pi extension (bun/TS; npm @anthill-tec/sandesh-pi; 16 tools + native wake)
@@ -122,7 +122,7 @@ inference** — projectid is explicit (an MCP daemon has no CWD). The CLI accept
 `sandesh_db.setup(project_id)` enrolls + provisions (idempotent; refuses a
 tombstoned id).
 
-### Five tables (`sandesh_db._SCHEMA`)
+### Tables (`sandesh_db._SCHEMA`)
 | table | holds |
 |---|---|
 | `address` | the **addressbook** — durable identities, PK `address` (rejects dupes), `active` soft-delete, `project` (the address's `<Project>` part — the exact-match scoping key) |
@@ -130,11 +130,16 @@ tombstoned id).
 | `message_recipient` | **per-message addressees** — (`message_id`, `recipient`, `role` to/cc, `read_at`); PK `(message_id, recipient)` |
 | `notifier` | **per-session watcher liveness** — PK `recipient`, `pid`, `token` (uuid/launch), `heartbeat_at`, `tombstone` |
 | `project` | the **project tracker** — PK `project_id`, `state` (CHECK `active`\|`archived`\|`tombstoned`), `created_at`/`archived_at`/`tombstoned_at`, `report_board` (the Crucible board URL the project reports to; NULL = off — CR-SAN-056) |
+| `store` | the **store's identity** — one row (`CHECK (id = 1)`), `store_id` (the store's lasting random UUID, written once by 0007; tells this store's reported records apart — CR-SAN-057) |
 
 ### Modules
 - **`sandesh_db.py`** — the entire model + operations. Stateless functions taking a
   `con` (sqlite connection) and, where bodies are involved, a `store` dir. No printing,
-  no loops. This is what the CLI and (future) MCP server both call.
+  no loops. This is what the CLI and (future) MCP server both call. After `send()`
+  commits, it reports the message's record (never the body) to its projects' boards.
+- **`report.py`** — the reporter `send()` calls after its commit (CR-SAN-057): stdlib-only,
+  one `POST <board>/api/v2/messages` per board, a direct connection, at most 1 s in total;
+  it swallows every failure, so a report never changes what `send()` returns.
 - **`cli.py`** — argparse front end. `_ctx(args)` → `(project, store, con)`. Address
   defaults: `--from`/`--to` → `$SANDESH_ADDRESS` → `$WF_TRACK`.
 - **`notify.py`** — `run(project_id, address, timeout)` is the blocking poll loop;

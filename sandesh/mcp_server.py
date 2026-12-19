@@ -126,8 +126,8 @@ Tombstoning is a destructive, backend-admin CLI action with no MCP tool; a
 tombstoned project's traffic is hidden from all reads (inbox/fetch/thread).
 sandesh_report stores the Crucible board a project is to report its message
 records to (never a body): the project's own Mainline sets it (board) or clears
-it (off); any caller reads it back. Reporting is off by default. It stores the
-setting only — nothing is sent yet; the sending arrives in a later release.
+it (off); any caller reads it back. Reporting is off by default. After each
+send, the message's record is sent to the board, best effort; the body is never sent.
 
 Finding mail: sandesh_inbox and sandesh_fetch accept composable filters
 (sender, sender_project, kind, since, until, subject_like). The sender_project

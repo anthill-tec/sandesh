@@ -180,19 +180,39 @@ class McpDocsNameSandeshReportTest(unittest.IsolatedAsyncioTestCase):
                       "it does not")
 
 
-class McpDocsSayReportsAreNotYetSentTest(unittest.IsolatedAsyncioTestCase):
-    """§S1 (no sending yet): the MCP server's ``instructions`` and the ``sandesh_report``
-    row of ``sandesh://usage`` say the tool stores the setting only and the sending
-    arrives in a later release."""
+def _assert_says_the_record_is_sent_best_effort_never_the_body(test, text, where):
+    """CR-SAN-057 §S4: ``text`` no longer defers the sending to a later release, and says
+    the record (never the body) is sent to the board, best effort."""
+    m = re.search(r"later release", text)
+    if m is not None:
+        excerpt = text[max(0, m.start() - 80):m.end() + 20]
+        test.fail(f"{where} still says the sending arrives in a later release: …{excerpt}…")
+    _assert_matches(
+        test,
+        r"\brecords?\b[^.]{0,80}?\b(sent|posted|delivered)\b[^.]{0,60}?\bboards?\b"
+        r"|\b(sends?|posts?)\b[^.]{0,60}?\brecords?\b[^.]{0,60}?\bboards?\b",
+        text,
+        f"{where} must say the record is sent to the board")
+    _assert_matches(test, r"\bbest[- ]effort\b", text,
+                    f"{where} must say the report is best effort")
+    _assert_matches(test, r"\b(never|not|no)\b[^.]{0,40}?\bbod(y|ies)\b", text,
+                    f"{where} must say the body is never sent")
 
-    def test_server_instructions_say_sending_arrives_in_a_later_release(self):
+
+class McpDocsSayReportsAreSentTest(unittest.IsolatedAsyncioTestCase):
+    """§S1 (CR-SAN-056) and CR-SAN-057 §S4: the MCP server's ``instructions`` and the
+    ``sandesh_report`` row of ``sandesh://usage`` say the tool stores the setting, and no longer
+    defer the sending to a later release: the record (never the body) is sent to the board,
+    best effort."""
+
+    def test_server_instructions_say_the_record_is_sent_best_effort_never_the_body(self):
         text = _normalized(mcp_server.mcp.instructions or "")
         _assert_matches(self, r"sandesh_report[^.]*\bstores?\b", text,
                         "the instructions must say sandesh_report stores the setting")
-        _assert_matches(self, r"later release", text,
-                        "the instructions must say the sending arrives in a later release")
+        _assert_says_the_record_is_sent_best_effort_never_the_body(
+            self, text, "the MCP server's instructions")
 
-    async def test_usage_resource_report_row_says_sending_arrives_in_a_later_release(self):
+    async def test_usage_resource_report_row_says_the_record_is_sent_best_effort_never_the_body(self):
         contents = list(await mcp_server.mcp.read_resource("sandesh://usage"))
         text = contents[0].content
         if not isinstance(text, str):
@@ -200,8 +220,8 @@ class McpDocsSayReportsAreNotYetSentTest(unittest.IsolatedAsyncioTestCase):
         rows = [ln for ln in text.splitlines()
                 if ln.startswith("| **`sandesh_report`**")]
         self.assertEqual(len(rows), 1, "sandesh://usage has one sandesh_report tool row")
-        _assert_matches(self, r"later release", _normalized(rows[0]),
-                        "the sandesh_report row must say the sending arrives in a later release")
+        _assert_says_the_record_is_sent_best_effort_never_the_body(
+            self, _normalized(rows[0]), "the sandesh_report usage row")
 
 
 # ---------------------------------------------------------------------------

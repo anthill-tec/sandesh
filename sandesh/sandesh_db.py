@@ -45,6 +45,7 @@ import sys
 import time
 import unicodedata
 import urllib.parse
+import uuid
 
 DB_FILE = "sandesh.db"
 MESSAGES_DIR = "messages"
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS admin (
     assigned_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(subject, body);
+CREATE TABLE store (id INTEGER PRIMARY KEY CHECK (id = 1), store_id TEXT NOT NULL);  -- the store's identity (0007)
 """
 
 
@@ -349,6 +351,8 @@ def _create_if_empty(con):
             return False
         for statement in _schema_statements():
             con.execute(statement)
+        # CR-SAN-057 §S1: the store's lasting identity, written with the schema.
+        con.execute("INSERT INTO store (id, store_id) VALUES (1, ?)", (str(uuid.uuid4()),))
         con.commit()
     except BaseException:
         con.rollback()
@@ -882,6 +886,10 @@ def send(con, store, from_addr, to=None, cc=None, subject="", kind=None,
         "INSERT INTO message_recipient (message_id, recipient, role) VALUES (?,?,?)",
         [(mid, r, role) for r, role in recips])
     con.commit()
+    # CR-SAN-057 §S3: report the committed record to its projects' boards. Imported here,
+    # so sandesh_db holds no HTTP code; the reporter swallows every failure.
+    from sandesh import report
+    report.report_sent(con, mid, recips, _address_project)
     return mid
 
 

@@ -8,7 +8,7 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D1, D3, D4
 and "The agreed contract" (the source of truth for the record's shape)
 
-**Status:** Pre-review: ran — it posts to another project's API (Crucible's
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — it posts to another project's API (Crucible's
 `/api/v2/messages`), and its gap analysis needed user rulings (one 1 s deadline; direct
 connection); findings P1–P10 folded in. Re-scored 5 → 8. Spec approved by the owner,
 2026-12-20.
@@ -112,6 +112,10 @@ Built from the committed message, exactly in the contract's shape:
 - `docs/USER_GUIDE.md`: what each report carries, that the body is never sent, the 1 s best effort,
   and that a message sent while its board is down never reaches the timeline.
 - `CLAUDE.md`: the `store` table, migrations through `0007`, and the reporting step in the send path.
+- CR-SAN-056's interim "nothing is sent yet; the sending arrives in a later release" wording is
+  replaced, wherever it appears (`docs/USER_GUIDE.md`, `README.md`, the MCP server's
+  `instructions`, `sandesh/data/usage-scenarios.md`), by what now happens: the record (never the
+  body) is sent to the board after each send, best effort.
 
 ## Acceptance criteria
 
@@ -149,7 +153,9 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
   - a store whose `store` row is deleted, with a board set → `send` succeeds and no request is
     made;
   - with the CLI in `--format toon` and `PYTHONWARNINGS=default` in its env, each of these leaves
-    stdout a single valid envelope and stderr empty.
+    stdout a single valid envelope and stderr holding only `send`'s own human line (the
+    machine-mode contract of CR-SAN-047 §S3): the report adds nothing to either;
+  - in process, a send to a board answering 500 records no `ResourceWarning`.
 - [ ] **AC6** — wiring (real processes): `sandesh --format toon send …` and `sandesh --format toon
   reply …` run as subprocesses each reach the stub with the §S2 record; the MCP server's
   `sandesh_send` tool (production server, as in `test_mcp_e2e.py`) reaches it too.
@@ -161,10 +167,23 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 `report.py` imports only the standard library; no code path writes to stdout or stderr on a failed
 report; the wait is one deadline over every board.
 
-**Approved existing-test edits:** none foreseen. The delta gap analysis (2026-12-20) checked the
-tests that assume the newest migration (`test_migration_0006`, `test_store_placement`,
-`test_fts_index`, `test_provision_automigrate`, `test_report_docs`): each now names its step or
-rolls back until it, so `0007` needs no edit. If one is found, it is escalated.
+**Approved existing-test edits:**
+
+- `tests/test_report_docs.py` (owner ruling, 2026-12-20): the two pins that the MCP `instructions`
+  and the `sandesh_report` usage row say "later release" are inverted: each asserts the text no
+  longer says "later release" and does say the record is sent to the board, best effort, never
+  the body.
+
+- `tests/test_migration_0006.py` (owner ruling, 2026-12-20; missed by the gap analysis):
+  `Migration0006RecordedStoreAt0005Test.test_apply_keeps_every_other_table_and_value` and
+  `Migration0006UnrecordedReleasedStoreTest.test_apply_on_released_store_adds_null_board_and_keeps_every_value`
+  migrate to the head and compare every table; `0007`'s `store` table reads as unexpected. They
+  compare only the tables the store held before (the `_data(..., only=...)` pattern of
+  `test_store_placement`). Every value check is kept.
+
+The delta gap analysis (2026-12-20) checked the tests that assume the newest migration
+(`test_store_placement`, `test_fts_index`, `test_provision_automigrate`, `test_report_docs`); each
+names its step or rolls back until it. Any other edit found is escalated.
 
 ## Estimated size
 
@@ -174,6 +193,11 @@ Medium — a migration pair, ~90 lines in a new `sandesh/report.py`, a few lines
 ## Risk
 
 - A send to a project whose board is unreachable takes up to 1 s longer, however many boards.
+- A board named by a hostname whose name lookup hangs: `send()` still returns within 1 s, but the
+  posting thread lives for as long as the system resolver takes (often 10–30 s), since a socket
+  timeout does not cover `getaddrinfo`. In a long-running MCP server such threads can pile up,
+  bounded by the sends made meanwhile, and clear themselves. A board on `localhost` or an IP
+  address is unaffected (VERIFY V3; a later CR may bound the lookup).
 - A second schema migration in one release; both are auto-applied by the installer.
 - Tests start real local HTTP servers; each binds an ephemeral port on `127.0.0.1` and is shut down
   in teardown.

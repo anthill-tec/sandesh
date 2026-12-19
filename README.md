@@ -168,7 +168,8 @@ That writes an `mcpServers` entry (`~/.claude.json` for user scope, or a committ
 `sandesh_unarchive`, `sandesh_search`, `sandesh_report`. The lifecycle tools
 (`sandesh_archive`, `sandesh_unarchive`, `sandesh_report`) act on an explicit `project_id`
 only — they have no `$SANDESH_PROJECT` fallback. `sandesh_report` stores the board a project
-is to report to; the sending arrives in a later release. The server also returns
+is to report to; after each send, the message's record (never its body) is sent to that
+board, best effort. The server also returns
 usage `instructions` on `initialize` and serves the full scenarios doc as the `sandesh://usage`
 resource. (Lifecycle: **read = being acted on, reply = done** — there is no separate status tool.)
 
