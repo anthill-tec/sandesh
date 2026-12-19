@@ -105,11 +105,6 @@ def _read_migrations():
     return yoyo.read_migrations(migrations_dir())
 
 
-class StorePlacementError(RuntimeError):
-    """An unrecorded store whose shape matches no single step of the chain in
-    use: ``apply()`` refuses it and changes nothing."""
-
-
 def _unrecorded_placement(db_path):
     """Read the store's record and place it, with the stdlib (so it can be
     re-read inside yoyo's lock). Returns ``(False, None)`` for a recorded or
@@ -157,13 +152,18 @@ def apply():
       at step ``k``, the migrations up to ``k`` are recorded as applied without
       running, then the rest are applied. A store at the head places at the
       last step (nothing runs); a pre-yoyo store places at ``0001``.
-    - An unplaceable store raises ``StorePlacementError`` and changes nothing.
+    - An unplaceable store raises ``sandesh_db.StoreShapeUnknown`` and changes
+      nothing. Creation and placement are stdlib, so they run before yoyo is
+      required: an unplaceable store raises it with or without [migrate].
     The record is read again inside the lock, so concurrent callers record and
     apply each step once.
     """
     from . import sandesh_db
     db_path = _db_path()
     sandesh_db.build_store(db_path)
+    unrecorded, step = _unrecorded_placement(db_path)
+    if unrecorded and step is None:
+        raise sandesh_db.store_shape_unknown(db_path)
     backend = _backend()
     try:
         migrations = _read_migrations()
@@ -172,11 +172,7 @@ def apply():
             if unrecorded:
                 ids = [m.id for m in migrations]
                 if step is None or step not in ids:
-                    raise StorePlacementError(
-                        f"Sandesh store {db_path} cannot be migrated: its shape "
-                        "matches no single migration step. Run `sandesh migrate "
-                        "--check` to see the difference."
-                    )
+                    raise sandesh_db.store_shape_unknown(db_path)
                 backend.mark_migrations(migrations[: ids.index(step) + 1])
 
             backend.apply_migrations(backend.to_apply(migrations))

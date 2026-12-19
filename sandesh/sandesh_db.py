@@ -149,6 +149,23 @@ class MigrationRequired(Exception):
     install-method-appropriate remediation command (see install_method_hint())."""
 
 
+class StoreShapeUnknown(Exception):
+    """An unrecorded, non-empty store whose shape matches no step of the chain in
+    use (CR-SAN-061 §S1, "An unplaceable store"): `connect()` and
+    `migrate.apply()` raise it, with or without the [migrate] extra, and change
+    nothing. The message names the store's path and points to
+    `sandesh migrate --check`; installing [migrate] would not help, so it never
+    advises it."""
+
+
+def store_shape_unknown(path):
+    """The `StoreShapeUnknown` error for the store at `path`."""
+    return StoreShapeUnknown(
+        f"Sandesh store {path} cannot be migrated: its shape matches no migration "
+        "step. Run `sandesh migrate --check` to see the difference."
+    )
+
+
 class AlreadyRegistered(ValueError):
     """register() of an address that is already active (CR-SAN-047 §S1b).
     A ValueError subclass so the MCP ValueError → ToolError mapping and the
@@ -391,8 +408,8 @@ def _store_is_behind(con):
     - empty (no Sandesh tables): not behind — the creation path builds it;
     - unrecorded and non-empty: current when its shape equals `_SCHEMA`'s;
       otherwise behind. A placeable store (`_place_store`, stdlib-only) is
-      behind; an unplaceable one is reported behind too, so `apply()` is
-      reached and refuses it, changing nothing.
+      behind; an unplaceable one is reported behind too (`connect()` and
+      `apply()` refuse it first with `StoreShapeUnknown`).
     Returns False when migrations_dir() is unreadable."""
     if not _is_recorded(con):
         if not _store_tables(con):
@@ -435,6 +452,11 @@ def connect():
     con.commit()
     if created:
         _record_created_store()
+
+    if (not _is_recorded(con) and _store_tables(con) and not _at_schema_shape(con)
+            and _place_store(con) is None):
+        con.close()
+        raise store_shape_unknown(db_path())
 
     if _store_is_behind(con):
         try:
