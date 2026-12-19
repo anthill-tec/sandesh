@@ -157,6 +157,9 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
   rolling back the newest migration (`rollback_until`, as the `test_fts_index` edit does) instead
   of deleting its `_yoyo_migration` row and keeping its schema effect, a state CR-SAN-061 rules
   out for a real store. Both `AC1LazyMigrateAppliesTest` assertions are kept unchanged.
+- `tests/test_axi_roundtrip_all_verbs.py`: `_VERB_ARGV` (and its setup, if needed) gains a
+  `report --project <P>` case, since `report` joins `cli.AXI_FN` (owner ruling, 2026-12-19).
+  Every assertion is kept.
 
 ## Estimated size
 
