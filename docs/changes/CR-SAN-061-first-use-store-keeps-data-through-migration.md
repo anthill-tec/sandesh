@@ -179,6 +179,14 @@ Its other AC7 tests (a second `connect()` raises nothing and works) pass unchang
 build that store by hand at `0001`'s shape instead (as `tests/test_install.py`'s fixture does),
 unrecorded. Every assertion is kept.
 
+**Approved existing-test edit (added in cycle 1's regression, a gap-analysis miss):**
+`tests/test_axi_disclosure.py`'s `test_status_on_schema_behind_store_does_not_migrate_it` makes a
+store "behind" by creating an empty `_yoyo_migration` on a store `connect()` built; under AC1
+that store is already recorded, and an empty record would make it unrecorded rather than behind.
+Its fixture makes the recorded store behind by deleting the newest packaged migration's row, and
+its assertion checks that `status` leaves the applied count unchanged (the same intent: status
+never migrates).
+
 **Other existing tests:** none is pre-approved. The suites that build stores by hand
 (`tests/test_install.py`, `tests/test_consolidation.py`, `tests/test_consolidate_skip.py`) and
 the migration suites must pass unchanged. A test that pins *when* a store migrates, or the output
