@@ -7,7 +7,8 @@
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2
 **Status:** Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
-verbs: an explicit project, no `$SANDESH_PROJECT` fallback)
+verbs: an explicit project, no `$SANDESH_PROJECT` fallback). Spec approved by the owner,
+2026-12-19.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
