@@ -14,9 +14,11 @@ Every failure is swallowed and nothing is printed: the report never changes what
 returns or what the CLI prints. The record never carries the body, nor its path.
 """
 
+import contextlib
 import json
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -125,7 +127,11 @@ def _post(url, body):
             headers={"Content-Type": "application/json"})
         with _OPENER.open(req, timeout=REQUEST_TIMEOUT_S):  # noqa: S310 — http/https only
             pass
+    except urllib.error.HTTPError as e:     # a board's error answer: close its response
+        with contextlib.suppress(BaseException):  # §S3: closing never raises out
+            e.close()
+        return
     except BaseException:                   # noqa: BLE001 — §S3: every failure is swallowed
-        # Covers HTTPError (whose response is closed with it), URLError, timeouts and a
-        # malformed URL; catching BaseException keeps threading.excepthook silent.
+        # Covers URLError, timeouts and a malformed URL (an HTTPError's response is
+        # closed above); catching BaseException keeps threading.excepthook silent.
         return
