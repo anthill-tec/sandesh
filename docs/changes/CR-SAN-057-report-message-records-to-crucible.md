@@ -25,7 +25,14 @@ agreed the endpoint on #1891.
   `store_id TEXT NOT NULL`, a UUID (version 4) the migration generates. A store that already exists
   gets one at migration; a fresh store gets one at creation. `sandesh_db._SCHEMA` creates the same
   table, and the fresh store's row is written when the store is created.
-- The id never changes after it is written.
+- The id never changes after it is written. Rolling `0007` back drops it; applying `0007` again
+  writes a new one, so the board sees later messages under a new store identity (a deliberate
+  rollback only).
+- CR-SAN-061's standing rule holds: `0007` changes the compared shape (a new table), and the
+  creation path seeds the row as `0007` does. The migration generates the UUID in SQL (a v4 UUID
+  built from `randomblob()`, version and variant bits set), so the standard-library placement
+  replay runs it unchanged; the creation path may use `uuid.uuid4()`. The table holds one row
+  (`CHECK` on a fixed key).
 
 ### §S2 — the record
 
@@ -62,7 +69,14 @@ Built from the committed message, exactly in the contract's shape:
   recipient's project. A project with no board contributes none; when none has one, no request is
   made.
 - Each board gets one `POST <board>/api/v2/messages` (a trailing `/` on the board URL is dropped),
-  `Content-Type: application/json`, UTF-8, with a 1-second timeout, posted one after another.
+  `Content-Type: application/json`, UTF-8. The posts run in daemon threads, one per board, and
+  `send()` waits for them **at most 1 second in total**, name lookup included (owner ruling,
+  2026-12-20): a post still running at the deadline is abandoned. Each request also carries a
+  1-second socket timeout.
+- The connection is direct: proxies named in the environment (`http_proxy`, `https_proxy`) are
+  ignored (owner ruling, 2026-12-20). A board behind a proxy is a later CR.
+- The board URL was validated when it was stored (CR-SAN-056 refuses whitespace and control
+  characters anywhere in it); `report.py` still swallows a URL it cannot use.
 - The answer is not read beyond its arrival. Every failure is swallowed: a refused or unreachable
   host, a timeout, any HTTP status (404 from a pre-1.1.0 board, 400, 5xx), a malformed URL, or an
   error building the record. Nothing is printed on stdout or stderr, so the CLI's envelopes are
@@ -99,7 +113,8 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 - [ ] **AC5** — best effort, each with the message stored and the same id returned:
   - a stub answering 404, 400 or 500 → `send` succeeds;
   - a board on a closed localhost port → `send` succeeds;
-  - a stub that holds the request for 3 s → `send` returns in under 2 s;
+  - a stub that holds the request for 3 s → `send` returns in under 2 s; two such stubs (two
+    boards) → `send` still returns in under 2 s (one deadline, not one per board);
   - with the CLI in `--format toon`, each of these leaves stdout a single valid envelope and stderr
     empty.
 - [ ] **AC6** — wiring (real processes): `sandesh --format toon send …` and `sandesh --format toon
@@ -111,7 +126,12 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 
 **VERIFY audit (not a test):** `sandesh_db.send()` calls the reporter only after `con.commit()`;
 `report.py` imports only the standard library; no code path writes to stdout or stderr on a failed
-report.
+report; the wait is one deadline over every board.
+
+**Approved existing-test edits:** none foreseen. The delta gap analysis (2026-12-20) checked the
+tests that assume the newest migration (`test_migration_0006`, `test_store_placement`,
+`test_fts_index`, `test_provision_automigrate`, `test_report_docs`): each now names its step or
+rolls back until it, so `0007` needs no edit. If one is found, it is escalated.
 
 ## Estimated size
 
@@ -120,7 +140,7 @@ Medium — a migration pair, ~90 lines in a new `sandesh/report.py`, a few lines
 
 ## Risk
 
-- A send to a project whose board is unreachable takes up to 1 s longer per such board.
+- A send to a project whose board is unreachable takes up to 1 s longer, however many boards.
 - A second schema migration in one release; both are auto-applied by the installer.
 - Tests start real local HTTP servers; each binds an ephemeral port on `127.0.0.1` and is shut down
   in teardown.
