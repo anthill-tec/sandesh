@@ -260,7 +260,7 @@ def _run_machine(args, fmt):
         return 2
     except _Failed as exc:
         rc, error, fields = exc.rc, str(exc), exc.fields
-    except sdb.MigrationRequired as exc:
+    except (sdb.MigrationRequired, sdb.StoreShapeUnknown) as exc:
         rc, error = 1, str(exc)
     except _UnknownProject as exc:
         rc, error, error_help = 1, str(exc), list(exc.help)
@@ -768,13 +768,15 @@ def cmd_init(args):
     else:
         # [migrate] absent: probe whether the store is schema-behind without
         # importing yoyo. A behind store cannot self-heal → exit with remediation.
-        os.makedirs(sdb.root_dir(), exist_ok=True)
+        # The one creation path (CR-SAN-061 §S1): _SCHEMA only on an empty store.
+        # An unplaceable store is refused first with StoreShapeUnknown (main()
+        # prints it as one [sandesh] line): installing [migrate] would not heal it.
+        sdb.build_store()
         import sqlite3
         probe = sqlite3.connect(sdb.db_path())
         probe.row_factory = sqlite3.Row
         try:
-            probe.executescript(sdb._SCHEMA)
-            probe.commit()
+            sdb._refuse_unplaceable_store(probe)
             behind = sdb._store_is_behind(probe)
         finally:
             probe.close()
@@ -1720,10 +1722,11 @@ def main(argv=None):
             return _run_machine(args, fmt)
         try:
             return args.fn(args)
-        except sdb.MigrationRequired as exc:
-            # A schema-behind store with no [migrate] extra: surface the library's
-            # message as a clean '[sandesh]' line (never a raw traceback) and exit
-            # non-zero (CR-SAN-037 AC4).
+        except (sdb.MigrationRequired, sdb.StoreShapeUnknown) as exc:
+            # A schema-behind store with no [migrate] extra (CR-SAN-037 AC4), or a
+            # store no migration step matches (CR-SAN-061 AC6): surface the
+            # library's message as a clean '[sandesh]' line (never a raw
+            # traceback) and exit non-zero.
             print(f"[sandesh] {exc}", file=sys.stderr)
             return 1
         except _UnknownProject as exc:

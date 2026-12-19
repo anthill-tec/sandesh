@@ -149,6 +149,23 @@ class MigrationRequired(Exception):
     install-method-appropriate remediation command (see install_method_hint())."""
 
 
+class StoreShapeUnknown(Exception):
+    """An unrecorded, non-empty store whose shape matches no step of the chain in
+    use (CR-SAN-061 §S1, "An unplaceable store"): `connect()` and
+    `migrate.apply()` raise it, with or without the [migrate] extra, and change
+    nothing. The message names the store's path and points to
+    `sandesh migrate --check`; installing [migrate] would not help, so it never
+    advises it."""
+
+
+def store_shape_unknown(path):
+    """The `StoreShapeUnknown` error for the store at `path`."""
+    return StoreShapeUnknown(
+        f"Sandesh store {path} cannot be migrated: its shape matches no migration "
+        "step. Run `sandesh migrate --check` to see the difference."
+    )
+
+
 class AlreadyRegistered(ValueError):
     """register() of an address that is already active (CR-SAN-047 §S1b).
     A ValueError subclass so the MCP ValueError → ToolError mapping and the
@@ -183,19 +200,258 @@ def install_method_hint(executable=None):
     return "pip install 'sandesh-relay[migrate]'"
 
 
-def _store_is_behind(con):
-    """Cheap, stdlib-only behind-detection (no yoyo import).
+# Tables that are not Sandesh's own: sqlite's internals and yoyo's bookkeeping
+# (CR-SAN-061 §S1 — "a store's tables" exclude them).
+_INTERNAL_TABLE_PREFIXES = ("sqlite_", "_yoyo", "yoyo")
 
-    Behind ⟺ the `_yoyo_migration` table EXISTS AND some packaged migration id
-    (filenames in migrate.migrations_dir()) is NOT in the applied set. A store
-    with no `_yoyo_migration` table is treated as current (a fresh store already
-    got the latest _SCHEMA from connect()'s executescript) — the AC7 false-
-    positive guard. Returns False when migrations_dir() is unreadable."""
+
+def _store_tables(con):
+    """The store's own (Sandesh) table names — every table except `sqlite_*`,
+    `_yoyo*` and `yoyo*`. An empty set means the store is *empty*."""
+    return {
+        r[0]
+        for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        if not r[0].startswith(_INTERNAL_TABLE_PREFIXES)
+    }
+
+
+def _is_recorded(con):
+    """True when `_yoyo_migration` exists AND holds at least one applied row.
+    A store whose yoyo tables exist but are empty is *unrecorded*."""
     row = con.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='_yoyo_migration'"
     ).fetchone()
     if row is None:
         return False
+    return con.execute("SELECT 1 FROM _yoyo_migration LIMIT 1").fetchone() is not None
+
+
+def _store_shape(con):
+    """The store's shape (CR-SAN-061 §S1): its Sandesh tables and their columns
+    (as `PRAGMA table_info` reads them), its virtual tables (the FTS index and its
+    shadow tables included) and its indexes. Column order is not part of it."""
+    shape = {}
+    rows = con.execute(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master "
+        "WHERE type IN ('table', 'index') ORDER BY name"
+    ).fetchall()
+    for kind, name, tbl_name, sql in rows:
+        if name.startswith(_INTERNAL_TABLE_PREFIXES):
+            continue
+        if kind == "index":
+            shape[("index", name)] = tbl_name
+            continue
+        virtual = bool(sql) and sql.lstrip().upper().startswith("CREATE VIRTUAL")
+        cols = frozenset(
+            (r[1], r[2], r[3], r[4], r[5])        # name, type, notnull, default, pk
+            for r in con.execute("SELECT * FROM pragma_table_info(?)", (name,)).fetchall()
+        )
+        shape[("table", name)] = (virtual, cols)
+    return shape
+
+
+_HEAD_SHAPE = None
+
+
+def _schema_shape():
+    """The shape `_SCHEMA` builds, read from an in-memory database (cached)."""
+    global _HEAD_SHAPE
+    if _HEAD_SHAPE is None:
+        mem = sqlite3.connect(":memory:")
+        try:
+            mem.executescript(_SCHEMA)
+            _HEAD_SHAPE = _store_shape(mem)
+        finally:
+            mem.close()
+    return _HEAD_SHAPE
+
+
+def _at_schema_shape(con):
+    """True when the store's shape equals the one `_SCHEMA` builds (the head)."""
+    return _store_shape(con) == _schema_shape()
+
+
+def _chain_steps():
+    """The chain in use (`migrate.migrations_dir()`), as `(id, path)` pairs of its
+    forward SQL files in chain order — or None when it cannot be replayed with the
+    standard library (the directory is unreadable, or holds a Python migration)."""
+    from . import migrate
+    directory = migrate.migrations_dir()
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return None
+    if any(n.endswith(".py") and not n.startswith("_") for n in names):
+        return None
+    return [
+        (n[: -len(".sql")], os.path.join(directory, n))
+        for n in names
+        if n.endswith(".sql") and not n.endswith(".rollback.sql")
+    ]
+
+
+def _place_store(con):
+    """Place an unrecorded, non-empty store by its shape (CR-SAN-061 §S1).
+
+    Replays the chain in use step by step on an in-memory scratch database with
+    the standard library (no yoyo), reading the scratch shape after each step,
+    and returns the id of the ONE step whose shape equals the store's. Returns
+    None when the store is *unplaceable*: no step matches, more than one does, a
+    step fails on the scratch database, or the chain cannot be replayed."""
+    steps = _chain_steps()
+    if not steps:
+        return None
+    target = _store_shape(con)
+    matches = []
+    scratch = sqlite3.connect(":memory:")
+    try:
+        for step_id, path in steps:
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    scratch.executescript(fh.read())
+            except (OSError, sqlite3.Error):
+                return None
+            if _store_shape(scratch) == target:
+                matches.append(step_id)
+    finally:
+        scratch.close()
+    return matches[0] if len(matches) == 1 else None
+
+
+def _schema_statements():
+    """`_SCHEMA` split into its single statements, so creation can run them one by
+    one inside one transaction (`executescript` would commit)."""
+    statements, buf = [], ""
+    for line in _SCHEMA.splitlines(keepends=True):
+        buf += line
+        if sqlite3.complete_statement(buf):
+            statements.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        raise ValueError("_SCHEMA ends with an incomplete statement")
+    return statements
+
+
+def _create_if_empty(con):
+    """The one creation path (CR-SAN-061 §S1): build `_SCHEMA` on an *empty*
+    store, atomically, and return True; return False (touching nothing) when the
+    store already has Sandesh tables. The store is re-read inside an IMMEDIATE
+    transaction so concurrent creators build it once, and another process never
+    sees some Sandesh tables built and others not. The caller sets WAL after."""
+    if _store_tables(con):
+        return False
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if _store_tables(con):
+            con.rollback()
+            return False
+        for statement in _schema_statements():
+            con.execute(statement)
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    return True
+
+
+def _open_store(path=None):
+    """Open the store file (creating its directory), with Row rows and the
+    CR-SAN-043 busy timeout set before any write is attempted."""
+    if path is None:
+        os.makedirs(root_dir(), exist_ok=True)
+        path = db_path()
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    con.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")   # CR-SAN-043: block-and-retry under contention
+    return con
+
+
+_WAL_RETRY_BACKOFF_SECS = 0.01        # CR-SAN-061: pause between journal-mode switch attempts
+
+
+def _ensure_wal(con):
+    """Put the store in WAL mode, only when it is not already (CR-SAN-061 §S1).
+
+    Switching a rollback-journal store to WAL needs an exclusive lock, and SQLite
+    answers a held lock with SQLITE_BUSY at once rather than through busy_timeout.
+    The switch is therefore retried, with a short back-off, within the
+    BUSY_TIMEOUT_MS budget; a store another process switched meanwhile is success.
+    The lock error is re-raised when the budget runs out."""
+    deadline = None   # the clock is read only once a switch attempt has failed
+    while True:
+        mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(mode).lower() == "wal":
+            return
+        try:
+            mode = con.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        except sqlite3.OperationalError as e:
+            if not is_locked_error(e):
+                raise
+            if deadline is None:
+                deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000.0
+            elif time.monotonic() >= deadline:
+                raise
+        else:
+            if str(mode).lower() == "wal":
+                return
+            if deadline is None:
+                deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000.0
+            elif time.monotonic() >= deadline:
+                raise sqlite3.OperationalError(
+                    f"could not switch the store to WAL mode (journal mode stays {mode!r})")
+        time.sleep(_WAL_RETRY_BACKOFF_SECS)
+
+
+def build_store(path=None):
+    """Run the creation path on the store at `path` (default: the global DB):
+    build it when empty, set WAL, close. Returns True when it built the store.
+    Used by `migrate.apply()` and `sandesh init`'s no-[migrate] probe."""
+    con = _open_store(path)
+    try:
+        created = _create_if_empty(con)
+        _ensure_wal(con)
+        con.commit()
+    finally:
+        con.close()
+    return created
+
+
+def _packaged_chain_in_use():
+    """True when the packaged migrations are in use (`SANDESH_MIGRATIONS_DIR` unset)."""
+    return not os.environ.get("SANDESH_MIGRATIONS_DIR")
+
+
+def _record_created_store():
+    """Record a store just created at the head: every packaged migration marked
+    applied, none run — only when `[migrate]` is importable and the packaged
+    chain is in use. Otherwise the new store stays unrecorded."""
+    if not _packaged_chain_in_use():
+        return
+    try:
+        import yoyo  # noqa: F401
+        import jsonschema  # noqa: F401
+    except ImportError:
+        return
+    from . import migrate
+    migrate.record_created_store()
+
+
+def _store_is_behind(con):
+    """Cheap, stdlib-only behind-detection (no yoyo import).
+
+    - recorded (`_yoyo_migration` holds a row): behind ⟺ some packaged migration
+      id (filenames in migrate.migrations_dir()) is NOT in the applied set;
+    - empty (no Sandesh tables): not behind — the creation path builds it;
+    - unrecorded and non-empty: current when its shape equals `_SCHEMA`'s;
+      otherwise behind. A placeable store (`_place_store`, stdlib-only) is
+      behind; an unplaceable one is reported behind too, so every caller runs
+      `_refuse_unplaceable_store` first (`connect()`, `sandesh init` without
+      [migrate]; `apply()` refuses it with `StoreShapeUnknown` itself).
+    Returns False when migrations_dir() is unreadable."""
+    if not _is_recorded(con):
+        if not _store_tables(con):
+            return False
+        return not _at_schema_shape(con)
 
     from . import migrate
     try:
@@ -219,6 +475,16 @@ def _store_is_behind(con):
     return not packaged.issubset(applied)
 
 
+def _refuse_unplaceable_store(con):
+    """Raise `StoreShapeUnknown` (naming the store's path) when the store is
+    unplaceable: unrecorded, holding Sandesh tables, not at `_SCHEMA`'s shape,
+    and at no migration step's shape (`_place_store` is None). Stdlib-only, so
+    it runs with or without [migrate]; it changes nothing."""
+    if (not _is_recorded(con) and _store_tables(con) and not _at_schema_shape(con)
+            and _place_store(con) is None):
+        raise store_shape_unknown(db_path())
+
+
 def connect():
     """Open (creating tables if absent) the global Sandesh DB at db_path(), WAL mode.
 
@@ -227,13 +493,17 @@ def connect():
     [migrate] extra is importable, pending migrations are auto-applied (self-heal);
     if [migrate] is absent, MigrationRequired is raised (never sys.exit — this is
     library code). The common, not-behind path adds ~one cheap query."""
-    os.makedirs(root_dir(), exist_ok=True)
-    con = sqlite3.connect(db_path())
-    con.row_factory = sqlite3.Row
-    con.executescript(_SCHEMA)
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")   # CR-SAN-043: block-and-retry under contention
+    con = _open_store()
+    created = _create_if_empty(con)
+    _ensure_wal(con)
     con.commit()
+    try:
+        if created:
+            _record_created_store()
+        _refuse_unplaceable_store(con)
+    except BaseException:
+        con.close()
+        raise
 
     if _store_is_behind(con):
         try:

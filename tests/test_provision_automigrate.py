@@ -522,9 +522,10 @@ class InstallMethodHelperTest(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
-    """AC7: a store freshly created by connect() has no _yoyo_migration table.
-    The behind-detector treats this as current, so a second connect() attempts
-    no migration and raises nothing — even with [migrate] absent.
+    """AC7: a store freshly created by connect() is current (CR-SAN-061: with
+    [migrate] installed it is recorded at creation; without it, it is unrecorded
+    and treated as current), so a second connect() attempts no migration and
+    raises nothing — even with [migrate] absent.
 
     FAILS NOW (RED): connect() has no lazy-migrate / behind-detection logic,
     so there's nothing to assert against; once GREEN adds the detection, this
@@ -537,11 +538,13 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
     that the no-raise invariant holds once it exists.
     """
 
-    def test_ac7_fresh_store_has_no_yoyo_table(self):
-        """A store created only by connect() has no _yoyo_migration table.
+    def test_ac7_fresh_store_with_migrate_has_every_packaged_migration_recorded_and_none_pending(self):
+        """With [migrate] installed, a store created only by connect() has every
+        packaged migration recorded as applied, and none pending.
 
-        This is the precondition for AC7: fresh stores have no yoyo bookkeeping
-        table, so the lazy detector must treat them as current.
+        CR-SAN-061 (approved edit of this test): a new store is recorded at
+        creation, so the behind-detector sees a recorded store at the head and
+        a later migrate.apply() never replays a migration on it.
         """
         con = s.connect()
         con.close()
@@ -555,15 +558,31 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 ).fetchall()
             }
+            recorded = (
+                sorted(
+                    row[0]
+                    for row in raw.execute(
+                        "SELECT migration_id FROM _yoyo_migration"
+                    ).fetchall()
+                )
+                if "_yoyo_migration" in tables
+                else []
+            )
         finally:
             raw.close()
 
-        self.assertNotIn(
-            "_yoyo_migration",
-            tables,
-            "A fresh store (connect() only, no migrate.apply()) must NOT have a "
-            "_yoyo_migration table. The lazy behind-detector relies on this to "
-            "avoid false-positive migration attempts on new stores.",
+        self.assertEqual(
+            recorded,
+            _migration_ids(),
+            "A fresh store (connect() only, [migrate] installed) must have every "
+            "packaged migration recorded as applied in _yoyo_migration, each once.",
+        )
+        applied_ids, pending_ids = migrate.status()
+        self.assertEqual(applied_ids, _migration_ids())
+        self.assertEqual(
+            pending_ids,
+            [],
+            "A fresh store must show no pending migration.",
         )
 
     def test_ac7_second_connect_does_not_raise_migration_required(self):
