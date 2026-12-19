@@ -796,14 +796,26 @@ class HomeViewTest(_BaseFixture):
         self.assertEqual(os.listdir(empty), [], "status must not create the store")
 
     def test_status_on_schema_behind_store_does_not_migrate_it(self):
-        self.con.execute("CREATE TABLE _yoyo_migration (migration_id TEXT)")
+        from sandesh import migrate as _migrate  # stdlib-only module
+        newest = max(
+            name[:-len(".sql")]
+            for name in os.listdir(_migrate.migrations_dir())
+            if name.endswith(".sql") and not name.endswith(".rollback.sql")
+        )
+        self.con.execute(
+            "DELETE FROM _yoyo_migration WHERE migration_id = ?", (newest,))
         self.con.commit()
+        before = self.con.execute("SELECT COUNT(*) FROM _yoyo_migration").fetchone()[0]
         rc, out, err = self.run_cli(["--format", "toon", "status"], env={
             "SANDESH_PROJECT": "Demo", "SANDESH_ADDRESS": "Mainline - Demo",
         })
         self.assertEqual(rc, 0, f"out={out!r} err={err!r}")
         applied = self.con.execute("SELECT COUNT(*) FROM _yoyo_migration").fetchone()[0]
-        self.assertEqual(applied, 0, "status must not auto-apply migrations")
+        self.assertEqual(applied, before, "status must not auto-apply migrations")
+        still_absent = self.con.execute(
+            "SELECT COUNT(*) FROM _yoyo_migration WHERE migration_id = ?", (newest,)
+        ).fetchone()[0]
+        self.assertEqual(still_absent, 0, "status must not auto-apply migrations")
 
     def test_status_rejects_an_address_from_a_different_project(self):
         sdb.setup("Beta")  # CR-SAN-054 S5: must be a KNOWN project so the
