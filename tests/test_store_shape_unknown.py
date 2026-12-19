@@ -415,5 +415,40 @@ class UnplaceableStoreCliTest(TempStore, unittest.TestCase):
                                      "inbox without [migrate]")
 
 
+class UnplaceableStoreInitWithoutMigrateTest(TempStore, unittest.TestCase):
+    """AC6: ``sandesh init`` without [migrate], in a subprocess, on the
+    extra-column store refuses it as unplaceable — never as a behind store that
+    installing [migrate] would heal — and leaves the store unchanged."""
+
+    _shadow_dir = UnplaceableStoreCliTest._shadow_dir
+    assert_one_sandesh_line = UnplaceableStoreCliTest.assert_one_sandesh_line
+
+    def setUp(self):
+        super().setUp()
+        self.db = s.db_path()
+        _build_extra_column_store(self.db)
+
+    def run_init(self):
+        env = dict(os.environ)
+        env["XDG_DATA_HOME"] = self._tmp.name
+        for var in ("SANDESH_MIGRATIONS_DIR", "SANDESH_ADMIN", "SANDESH_PROJECT",
+                    "SANDESH_ADDRESS", "SANDESH_FORMAT"):
+            env.pop(var, None)
+        env["PYTHONPATH"] = os.pathsep.join([self._shadow_dir(), _REPO_ROOT])
+        return subprocess.run(
+            [_SUBPROCESS_PYTHON, "-m", "sandesh.cli", "init"],
+            cwd=_REPO_ROOT, env=env, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=120)
+
+    def test_init_without_migrate_exits_non_zero_with_one_sandesh_line_no_install_advice(self):
+        self.assert_one_sandesh_line(self.run_init(), "init without [migrate]")
+
+    def test_init_without_migrate_leaves_shape_rows_and_record_unchanged(self):
+        before = (_shape_and_rows(self.db), _record(self.db))
+        self.run_init()
+        self.assertEqual((_shape_and_rows(self.db), _record(self.db)), before,
+                         "init without [migrate] must leave the unplaceable store unchanged")
+
+
 if __name__ == "__main__":
     unittest.main()

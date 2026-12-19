@@ -442,6 +442,35 @@ class StoreCreatedWithoutMigrateTest(_FirstUseStoreBase):
         self.assert_recorded_at_head_with_mark_only()
 
 
+class FailedCreationRecordClosesConnectionTest(_FirstUseStoreBase):
+    """connect() on a missing store: when recording the new store fails (a yoyo
+    lock timeout, say), the error propagates and the store connection connect()
+    opened is closed, not leaked."""
+
+    def test_connect_reraises_a_failed_record_and_closes_its_connection(self):
+        opened = []
+        real_open = s._open_store
+
+        def spy_open(*args, **kwargs):
+            con = real_open(*args, **kwargs)
+            opened.append(con)
+            return con
+
+        failure = RuntimeError("simulated: the yoyo lock timed out")
+        with (unittest.mock.patch.object(s, "_open_store", side_effect=spy_open),
+              unittest.mock.patch.object(s, "_record_created_store", side_effect=failure),
+              self.assertRaises(RuntimeError) as caught):
+            s.connect()
+
+        self.assertIs(caught.exception, failure,
+                      "connect() must re-raise the record's own error")
+        self.assertEqual(len(opened), 1, "connect() opens the store once")
+        with self.assertRaises(sqlite3.ProgrammingError,
+                               msg="connect() must close its connection when the "
+                                   "record fails"):
+            opened[0].execute("SELECT 1")
+
+
 # ---------------------------------------------------------------------------
 # AC3 — the reported replay: status() leaves yoyo's tables empty, then connect()
 # ---------------------------------------------------------------------------
