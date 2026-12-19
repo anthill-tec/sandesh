@@ -404,7 +404,7 @@ class AC0dWritesNothingOnProvisionedStoreTest(_TempDataHome):
 
 class AC0eNoMcpSurfaceTest(unittest.TestCase):
     """AC0e: mcp_server.py must NOT expose any tool for 'init' or 'check',
-    and the total tool count must stay exactly 12.
+    and the total tool count must be exactly 13 (sandesh_report since CR-SAN-056).
 
     This is a STATIC test — reads mcp_server.py source without starting the
     server. It passes now (no init/check tool exists) and must continue to
@@ -440,13 +440,13 @@ class AC0eNoMcpSurfaceTest(unittest.TestCase):
             i += 1
         return names
 
-    def test_ac0e_tool_count_is_exactly_12(self):
-        """MCP server must still expose exactly 12 tools after GREEN adds --check."""
+    def test_ac0e_tool_count_is_exactly_13(self):
+        """MCP server must expose exactly 13 tools (no init/check tool)."""
         names = self._get_tool_function_names()
         self.assertEqual(
             len(names),
-            12,
-            f"Expected exactly 12 @mcp.tool functions in mcp_server.py, "
+            13,
+            f"Expected exactly 13 @mcp.tool functions in mcp_server.py, "
             f"got {len(names)}: {sorted(names)}",
         )
 
@@ -482,8 +482,8 @@ class AC0eNoMcpSurfaceTest(unittest.TestCase):
             f"Found MCP tool(s) containing 'provision': {offenders}.",
         )
 
-    def test_ac0e_expected_12_tool_names_are_present(self):
-        """The exact set of 12 expected tools is present (regression guard)."""
+    def test_ac0e_expected_13_tool_names_are_present(self):
+        """The exact set of 13 expected tools is present (regression guard)."""
         names = set(self._get_tool_function_names())
         expected = {
             "sandesh_setup",
@@ -498,6 +498,7 @@ class AC0eNoMcpSurfaceTest(unittest.TestCase):
             "sandesh_reply",
             "sandesh_archive",
             "sandesh_unarchive",
+            "sandesh_report",
         }
         missing = expected - names
         extra = names - expected

@@ -8,7 +8,7 @@ maildir + a mailbox watcher, pure Python stdlib (no third-party deps).
 
 **Latest release** ([see all releases](https://github.com/anthill-tec/sandesh/releases)) —
 the global store (one DB for all projects, cross-project messaging behind an admin grant,
-archive→tombstone lifecycle), inbox filters + FTS5 search (CLI/MCP/Pi), 12 MCP tools, and
+archive→tombstone lifecycle), inbox filters + FTS5 search (CLI/MCP/Pi), 13 MCP tools, and
 the Pi extension at full parity.
 
 Built for the "Model-B" parallel-orchestration pattern (a Mainline coordinator +
@@ -162,10 +162,13 @@ That writes an `mcpServers` entry (`~/.claude.json` for user scope, or a committ
 `.mcp.json` for `--scope project`). Manage with `claude mcp list` / `claude mcp get sandesh`
 / `claude mcp remove sandesh`; the in-session `/mcp` panel shows status + tools.
 
-**Twelve tools**, each taking `project_id` (falls back to `$SANDESH_PROJECT`): `sandesh_setup`,
+**Thirteen tools**, each taking `project_id` (falls back to `$SANDESH_PROJECT`): `sandesh_setup`,
 `sandesh_register`, `sandesh_unregister`, `sandesh_addressbook`, `sandesh_send`,
 `sandesh_reply`, `sandesh_inbox`, `sandesh_fetch`, `sandesh_thread`, `sandesh_archive`,
-`sandesh_unarchive`, `sandesh_search`. The server also returns
+`sandesh_unarchive`, `sandesh_search`, `sandesh_report`. The lifecycle tools
+(`sandesh_archive`, `sandesh_unarchive`, `sandesh_report`) act on an explicit `project_id`
+only — they have no `$SANDESH_PROJECT` fallback. `sandesh_report` stores the board a project
+is to report to; the sending arrives in a later release. The server also returns
 usage `instructions` on `initialize` and serves the full scenarios doc as the `sandesh://usage`
 resource. (Lifecycle: **read = being acted on, reply = done** — there is no separate status tool.)
 

@@ -449,9 +449,10 @@ class ThreadRequesterToolSchemaTest(_McpThreadRequesterBase):
             "sandesh_thread 'requester' param description must not be empty",
         )
 
-    async def test_tool_count_stays_at_twelve_tools(self):
+    async def test_tool_count_stays_at_thirteen_tools(self):
         """Adding the 'requester' parameter to an existing tool must not change the
-        tool COUNT (still 12 tools total — no new tool, just a new parameter).
+        tool COUNT (13 tools total since CR-SAN-056 added sandesh_report — the
+        'requester' param adds no new tool).
 
         This is a contract pin, not expected to be RED by itself (the parameter
         is new, not a new tool) — included so a future regression that
@@ -459,8 +460,8 @@ class ThreadRequesterToolSchemaTest(_McpThreadRequesterBase):
         """
         tools = await mcp_server.mcp.list_tools()
         self.assertEqual(
-            len(tools), 12,
-            f"Expected exactly 12 tools (unchanged by the new 'requester' param), "
+            len(tools), 13,
+            f"Expected exactly 13 tools (unchanged by the new 'requester' param), "
             f"got {len(tools)}: {sorted(t.name for t in tools)}",
         )
 

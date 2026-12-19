@@ -124,6 +124,10 @@ project is archived its participants can neither send nor receive, and
 sandesh_unarchive restores it (messages and read state survive untouched).
 Tombstoning is a destructive, backend-admin CLI action with no MCP tool; a
 tombstoned project's traffic is hidden from all reads (inbox/fetch/thread).
+sandesh_report stores the Crucible board a project is to report its message
+records to (never a body): the project's own Mainline sets it (board) or clears
+it (off); any caller reads it back. Reporting is off by default. It stores the
+setting only — nothing is sent yet; the sending arrives in a later release.
 
 Finding mail: sandesh_inbox and sandesh_fetch accept composable filters
 (sender, sender_project, kind, since, until, subject_like). The sender_project
@@ -739,6 +743,62 @@ was lazily rebuilt first (harmless)."""
             sandesh_db.unarchive(con, project_id, by)
             return f"project '{project_id}' is now active"
         except (ValueError, PermissionError, RuntimeError) as e:
+            raise ToolError(str(e)) from e
+        finally:
+            if con is not None:
+                con.close()
+
+
+    @mcp.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True))
+    def sandesh_report(
+        project_id: Annotated[
+            str,
+            Field(description="The project whose report board to set, clear or read. "
+                  "REQUIRED — there is NO $SANDESH_PROJECT fallback."),
+        ],
+        by: Annotated[
+            str | None,
+            Field(description="The address performing a write (board or off) — must be "
+                  "the project's own Mainline ('Mainline - <Project>'). Omit for a read."),
+        ] = None,
+        board: Annotated[
+            str | None,
+            Field(description="The http(s) Crucible board URL to report to. "
+                  "Not combinable with off."),
+        ] = None,
+        off: Annotated[
+            bool,
+            Field(description="When True, turn reporting off (clear the board). "
+                  "Not combinable with board."),
+        ] = False,
+    ) -> dict:
+        """Set (board), clear (off) or read (neither) the Crucible board a project reports to.
+
+        Reporting is off by default. A write needs `by`, the project's own Mainline; a
+        read takes no `by`. Returns {project, board} (board is the URL or null) and, after
+        a write, `result`: 'set', 'already', 'cleared' or 'absent'.
+        """
+        write = board is not None or off
+        if board is not None and off:
+            raise ToolError("board and off cannot be combined")
+        if write and not by:
+            raise ToolError("board/off needs by='<the project's Mainline address>'")
+        if by and not write:
+            raise ToolError("by needs board=<url> or off=True (a read takes neither)")
+        con = None
+        try:
+            con = sandesh_db.connect()
+            result = None
+            if off:
+                result = sandesh_db.clear_report_board(con, project_id, by)
+            elif board is not None:
+                result = sandesh_db.set_report_board(con, project_id, by, board)
+            out = {"project": project_id,
+                   "board": sandesh_db.report_board(con, project_id)}
+            if result is not None:
+                out["result"] = result
+            return out
+        except (ValueError, PermissionError) as e:
             raise ToolError(str(e)) from e
         finally:
             if con is not None:

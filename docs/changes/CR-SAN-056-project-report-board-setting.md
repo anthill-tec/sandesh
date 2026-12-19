@@ -6,7 +6,7 @@
 **Labels:** schema, migration, cli, mcp, reporting
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2
-**Status:** Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
 verbs: an explicit project, no `$SANDESH_PROJECT` fallback). Spec approved by the owner,
 2026-12-19.
 
@@ -153,6 +153,13 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
   assertion becomes "placed at `0005-message-fts`, `0006` applied, none pending", and its data
   check compares only the tables and columns the store held before (as the 0004 test in the same
   module already does). The module docstring follows.
+- `tests/test_provision_automigrate.py`: `_make_behind_store` makes the store truly behind by
+  rolling back the newest migration (`rollback_until`, as the `test_fts_index` edit does) instead
+  of deleting its `_yoyo_migration` row and keeping its schema effect, a state CR-SAN-061 rules
+  out for a real store. Both `AC1LazyMigrateAppliesTest` assertions are kept unchanged.
+- `tests/test_axi_roundtrip_all_verbs.py`: `_VERB_ARGV` (and its setup, if needed) gains a
+  `report --project <P>` case, since `report` joins `cli.AXI_FN` (owner ruling, 2026-12-19).
+  Every assertion is kept.
 
 ## Estimated size
 
