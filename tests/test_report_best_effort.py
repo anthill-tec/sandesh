@@ -277,6 +277,11 @@ class NoResourceWarningTest(_BestEffortBase):
         self._set_board(ALPHA, stub.url)
         before = set(threading.enumerate())
 
+        # Drain garbage left by earlier tests (e.g. their unclosed SQLite
+        # connections) outside the trap, so only this report's leaks are counted.
+        gc.collect()
+        gc.collect()
+
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             mid = s.send(self.con, self.stores[ALPHA], ML[ALPHA], to=[T1[ALPHA]],
