@@ -8,7 +8,7 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D1, D3, D4
 and "The agreed contract" (the source of truth for the record's shape)
 
-**Status:** Pre-review: ran — it posts to another project's API (Crucible's
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — it posts to another project's API (Crucible's
 `/api/v2/messages`), and its gap analysis needed user rulings (one 1 s deadline; direct
 connection); findings P1–P10 folded in. Re-scored 5 → 8. Spec approved by the owner,
 2026-12-20.
