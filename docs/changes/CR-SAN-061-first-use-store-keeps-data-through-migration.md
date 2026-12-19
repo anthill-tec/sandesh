@@ -7,7 +7,7 @@
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [PRD-db-migration](../research/PRD-db-migration.md) D4 (unchanged) and §7;
 [PRD-provisioning-lifecycle](../research/PRD-provisioning-lifecycle.md) (lazy auto-migrate)
-**Status:** Pre-review: due — its gap analysis needed user rulings (record at creation; no
+**Status:** Pre-review: ran — its gap analysis needed user rulings (record at creation; no
 stamp, PRD D4 kept), and it scores 8
 
 **Author:** Antony John
@@ -52,34 +52,52 @@ version tracker). The released migration files are not edited.
 
 - **Recorded** means `_yoyo_migration` exists **and holds at least one applied row**. A store
   whose yoyo tables exist but are empty is **unrecorded**.
-- **Creation.** `_SCHEMA` runs only when a store is created (its file has no tables yet), through
-  one creation path that `connect()` and `sandesh init`'s no-`[migrate]` probe both use. Creation
-  is atomic: another process never sees a store with some tables built and others not. An
-  existing store's schema is changed by the migrations alone.
+- **A store's tables**, for every rule in this CR, are Sandesh's own: every table except
+  `sqlite_*`, `_yoyo*` and `yoyo*`. A store with none of them is **empty**, whether its file is
+  missing, zero bytes, or holds only yoyo's tables (which `migrate.status()`, `apply()` or yoyo's
+  lock create whenever they open a store).
+- **Creation.** `_SCHEMA` runs only on an empty store, through one creation path that
+  `connect()`, `migrate.apply()` and `sandesh init`'s no-`[migrate]` probe all use. Creation is
+  atomic: another process never sees a store with some Sandesh tables built and others not. An
+  existing store's schema is changed by the migrations alone. The creation path also writes any
+  rows a migration seeds (for example CR-SAN-057's store id).
 - **Recorded at creation.** When `[migrate]` is installed and the packaged migrations are in use
   (`SANDESH_MIGRATIONS_DIR` unset), a store just created has every packaged migration recorded
-  as applied, without running any. Fresh-store parity (`_SCHEMA` equals the fully migrated shape,
-  already enforced by tests) is what makes this correct. Otherwise the new store stays
-  unrecorded.
-- **The shape** of a store, for this CR, is its tables and their columns (as `PRAGMA
+  as applied, without running any. The recording takes yoyo's lock and reads the record again
+  inside it, recording only the ids not yet recorded. Fresh-store parity (`_SCHEMA` equals the
+  fully migrated shape, already enforced by tests) is what makes this correct. Otherwise the new
+  store stays unrecorded.
+- **The shape** of a store, for this CR, is its Sandesh tables and their columns (as `PRAGMA
   table_info` reads them), its virtual tables (the FTS index included) and its indexes.
   `dump_schema()` and `migrate --check` keep their current definition, which excludes the FTS
   index.
+- **Standing rule for every future migration:** each step must change this shape, so that
+  placement can tell it from the step before. A step that would change only a constraint or only
+  data is combined with a step that changes the shape, or the shape definition is widened in the
+  same CR. AC10 enforces it across the whole chain.
+- **Placement** of an unrecorded, non-empty store: the chain in use is applied step by step to an
+  in-memory scratch database with the standard library (the migrations are plain SQL), and the
+  store is placed at the one step whose shape it has. It is **unplaceable** when no step
+  matches, more than one does, or a step fails on the scratch database.
 - **Behind-detection** (`_store_is_behind()`, stdlib-only):
   - recorded: today's rule (a packaged migration is not in the applied list);
-  - unrecorded, with tables: compares the store's shape with the shape `_SCHEMA` builds in an
-    in-memory database. Equal: current. Different: behind, so it is auto-migrated with
-    `[migrate]` installed, or `MigrationRequired` is raised without it, as for any behind store.
-- **Adoption** (`migrate.apply()`), for an unrecorded store with tables: the store is placed at
-  the migration whose shape it has. The shapes come from applying the chain in use step by step
-  to a scratch database outside the store. Exactly one matching step `k`: migrations up to `k`
-  are recorded as applied without running, then the rest are applied. No matching step, or more
-  than one, or a step that fails on the scratch database: `apply()` refuses with an error naming
-  the problem and changes nothing. A genuine pre-yoyo store matches `0001`, so this replaces
-  today's baseline-only adoption.
-- **Concurrency.** Placement, recording and applying run under yoyo's lock, and the store's
-  recorded state is read again inside the lock, so concurrent `apply()` calls (several watchers
-  after an upgrade) record and apply each step once.
+  - empty: not behind (the creation path builds it);
+  - unrecorded and non-empty: shape equal to `_SCHEMA`'s (built in memory): current. Otherwise
+    it is placed: placeable means behind, so it is auto-migrated with `[migrate]` installed, or
+    `MigrationRequired` is raised without it, as for any behind store.
+- **An unplaceable store** makes `connect()` and `apply()` raise a new `StoreShapeUnknown` error,
+  with or without `[migrate]`, and change nothing. Its message names the store's path, says its
+  shape matches no migration step, and points to `sandesh migrate --check` to see the difference;
+  it never tells the user to install `[migrate]`. The CLI prints it as one `[sandesh]` line and
+  exits non-zero, with no traceback.
+- **Adoption** (`migrate.apply()`): an empty store goes through the creation path (built, then
+  recorded). A placeable unrecorded store placed at step `k` has the migrations up to `k`
+  recorded as applied without running, then the rest applied. A genuine pre-yoyo store places at
+  `0001`, so this replaces today's baseline-only adoption.
+- **Concurrency.** Placement, recording and applying, in `apply()` and in creation-time
+  recording alike, run under yoyo's lock, and the store's recorded state is read again inside the
+  lock, so concurrent callers (several watchers after an upgrade, or `sandesh init` beside a
+  watcher) record and apply each step once.
 - **Never replayed:** in every case, no migration runs on a store that already has its result.
 
 ### §S2 — docs
@@ -88,7 +106,9 @@ version tracker). The released migration files are not edited.
   is placed by its shape; a new store is recorded at creation when `[migrate]` is installed. D4 is
   unchanged.
 - `CLAUDE.md`'s migration section: `_SCHEMA` builds new stores only, a new store is recorded at
-  creation, and an unrecorded store is placed by its shape.
+  creation, an unrecorded store is placed by its shape, and the standing rule that every
+  migration changes the compared shape and that the creation path writes any rows a migration
+  seeds.
 
 ## Acceptance criteria
 
@@ -107,7 +127,8 @@ a message with a body file, a read receipt and a registered admin.
 - [ ] **AC3** — the reported replay: an unrecorded first-use store with the AC1 data, then
   `migrate.status()` (which leaves yoyo's tables empty), then `connect()`: every row and column
   value is unchanged, and `_yoyo_log` shows `mark` entries only.
-- [ ] **AC4** — older unrecorded stores, each with the AC1 data:
+- [ ] **AC4** — placement fixtures (made-up shapes, since every released `_SCHEMA` from v0.2.0
+  to v0.4.3 is already at the head shape), each unrecorded and with the AC1 data:
   - built from 0.4.3's `_SCHEMA` (a fixture): `apply()` places it at `0005`; nothing changes;
   - built at `0004`'s shape with no FTS index: `apply()` places it at `0004` and applies `0005`;
     the index exists and a search finds the message;
@@ -116,20 +137,35 @@ a message with a body file, a read receipt and a registered admin.
     `_SCHEMA` beforehand (which would leave a shape matching no step), and the data is kept.
 - [ ] **AC5** — a genuine pre-yoyo store (baseline tables at `0001`'s shape, as
   `tests/test_install.py`'s fixture builds) migrates to the head as before.
-- [ ] **AC6** — refusals, each leaving the store's shape, rows and record unchanged: a `project`
-  table with an extra column no migration adds (no step matches); a custom migration chain
-  (`SANDESH_MIGRATIONS_DIR`) whose step fails on the scratch database.
-- [ ] **AC7** — concurrency: two processes call `connect()` on the same missing store at once:
-  the store is built once, both connections work, and the chain is recorded once (one row per
-  migration). Two concurrent `apply()` calls on an unrecorded store record and apply each step
-  once.
+- [ ] **AC6** — unplaceable stores, each left with its shape, rows and record unchanged: a
+  `project` table with an extra column no migration adds; a custom migration chain
+  (`SANDESH_MIGRATIONS_DIR`) whose step fails on the scratch database. For each, `apply()` and
+  `connect()` raise `StoreShapeUnknown`, with and without `[migrate]`, and the message names no
+  `[migrate]` install; a CLI subprocess (`sandesh --project Demo inbox --to "Mainline - Demo"`)
+  exits non-zero with one `[sandesh]` line and no traceback.
+- [ ] **AC7** — concurrency, each ending with every migration recorded once and no error:
+  - two processes call `connect()` on the same missing store at once: the store is built once
+    and both connections work;
+  - two concurrent `apply()` calls on an unrecorded store;
+  - one `connect()` and one `apply()` on the same missing store at once.
 - [ ] **AC8** — CLI integration (real subprocesses): `sandesh --project Demo setup`, then the
   grant and a sent message, then `sandesh migrate --status`, `sandesh migrate` and `sandesh init`
   → the grant and the message are intact. `tests/test_migrate.py`'s partial-fail tests (a store
   set up first, then a custom chain with a failing step) still exit non-zero.
-- [ ] **AC9** — docs pins: `CLAUDE.md` states that `_SCHEMA` builds new stores only and that a
-  new store is recorded at creation; `PRD-db-migration.md` §7 describes placement by shape. Full
-  Python gate green.
+- [ ] **AC9** — docs pins: `CLAUDE.md` states that `_SCHEMA` builds new stores only, that a
+  new store is recorded at creation, and the standing rule for migrations; `PRD-db-migration.md`
+  §7 describes placement by shape. Full Python gate green.
+- [ ] **AC10** — the chain is placeable: for each packaged migration `k`, a store built by
+  applying `0001`–`k` to an empty database, unrecorded, is placed at exactly `k`. (A future step
+  the shape cannot see makes this fail.)
+- [ ] **AC11** — empty starting states, each with and without `[migrate]`, end as a working store
+  with the AC1 data writable and, with `[migrate]`, every migration recorded (`mark` only) and
+  none pending:
+  - a missing store, then `sandesh init` (exit 0);
+  - a missing store, then `sandesh migrate` (with `[migrate]`);
+  - a missing store, then `migrate.status()`, then `connect()`;
+  - a zero-byte `sandesh.db`, then `connect()`;
+  - a store holding only yoyo's tables, then `connect()`.
 
 **Approved existing-test edit:** `tests/test_provision_automigrate.py`'s
 `test_ac7_fresh_store_has_no_yoyo_table` pins that a fresh store has no yoyo table. It becomes:
@@ -143,7 +179,8 @@ of that moment, is raised to the orchestrator before it is edited.
 
 **VERIFY audit (not a test):** `_SCHEMA` runs only on a store with no tables, through the one
 creation path; no path in `apply()` runs a migration on a store that already has its result; the
-released migration files are byte-for-byte unchanged; nothing writes `PRAGMA user_version`.
+released migration files are byte-for-byte unchanged; nothing writes `PRAGMA user_version`;
+placement's scratch replay imports no yoyo, so it runs without `[migrate]`.
 
 ## Estimated size
 
@@ -154,10 +191,14 @@ the 0.4.3, 0004 and 0003 shapes; ~20 tests; PRD and `CLAUDE.md` edits.
 ## Risk
 
 - It changes how every store's migration state is recorded, on the store every project on a
-  machine shares. AC1–AC6 pin each starting shape.
+  machine shares. The real starting states are a missing or empty store (AC11), a store at the
+  head shape (AC1–AC3) and a pre-yoyo store (AC5); AC4 and AC10 are placement fixtures.
 - An unrecorded store whose shape differs from `_SCHEMA` is now auto-migrated at its first
   connect under the new code; without `[migrate]`, that connect raises `MigrationRequired`, as
   any behind store already does.
+- A store that works today but matches no step (a hand-added column or table) becomes unusable
+  under the new code, with `StoreShapeUnknown` naming the problem, where today it is silently
+  replayed on.
 - The suite creates many stores with `setup()`; recording at creation adds one yoyo `mark` per
   store, without a scratch replay.
 - Grants already lost on a machine are not restored; the admin grants them again.
