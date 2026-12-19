@@ -161,10 +161,18 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 `report.py` imports only the standard library; no code path writes to stdout or stderr on a failed
 report; the wait is one deadline over every board.
 
-**Approved existing-test edits:** none foreseen. The delta gap analysis (2026-12-20) checked the
-tests that assume the newest migration (`test_migration_0006`, `test_store_placement`,
-`test_fts_index`, `test_provision_automigrate`, `test_report_docs`): each now names its step or
-rolls back until it, so `0007` needs no edit. If one is found, it is escalated.
+**Approved existing-test edits:**
+
+- `tests/test_migration_0006.py` (owner ruling, 2026-12-20; missed by the gap analysis):
+  `Migration0006RecordedStoreAt0005Test.test_apply_keeps_every_other_table_and_value` and
+  `Migration0006UnrecordedReleasedStoreTest.test_apply_on_released_store_adds_null_board_and_keeps_every_value`
+  migrate to the head and compare every table; `0007`'s `store` table reads as unexpected. They
+  compare only the tables the store held before (the `_data(..., only=...)` pattern of
+  `test_store_placement`). Every value check is kept.
+
+The delta gap analysis (2026-12-20) checked the tests that assume the newest migration
+(`test_store_placement`, `test_fts_index`, `test_provision_automigrate`, `test_report_docs`); each
+names its step or rolls back until it. Any other edit found is escalated.
 
 ## Estimated size
 
