@@ -886,6 +886,10 @@ def send(con, store, from_addr, to=None, cc=None, subject="", kind=None,
         "INSERT INTO message_recipient (message_id, recipient, role) VALUES (?,?,?)",
         [(mid, r, role) for r, role in recips])
     con.commit()
+    # CR-SAN-057 §S3: report the committed record to its projects' boards. Imported here,
+    # so sandesh_db holds no HTTP code; the reporter swallows every failure.
+    from sandesh import report
+    report.report_sent(con, mid, recips, _address_project)
     return mid
 
 
