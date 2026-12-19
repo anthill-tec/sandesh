@@ -103,7 +103,8 @@ CREATE TABLE IF NOT EXISTS project (
     archived_at   TEXT,
     tombstoned_at TEXT,
     xproj_granted_at TEXT,                              -- NULL = cross-project not granted
-    xproj_granted_by TEXT                               -- admin identity that granted it
+    xproj_granted_by TEXT,                              -- admin identity that granted it
+    report_board  TEXT                                  -- NULL = no report board set (0006)
 );
 CREATE TABLE IF NOT EXISTS admin (
     id          INTEGER PRIMARY KEY CHECK (id = 1),     -- single row, enforced
