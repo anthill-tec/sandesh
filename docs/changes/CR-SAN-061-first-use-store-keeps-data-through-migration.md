@@ -7,8 +7,9 @@
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [PRD-db-migration](../research/PRD-db-migration.md) D4 (unchanged) and §7;
 [PRD-provisioning-lifecycle](../research/PRD-provisioning-lifecycle.md) (lazy auto-migrate)
-**Status:** Pre-review: ran — its gap analysis needed user rulings (record at creation; no
-stamp, PRD D4 kept), and it scores 8. Spec approved by the owner, 2026-12-19.
+**Status:** COMPLETED (2026-12-19) — merge approved by the owner. Pre-review: ran — its gap
+analysis needed user rulings (record at creation; no stamp, PRD D4 kept), and it scores 8.
+Spec approved by the owner, 2026-12-19.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
