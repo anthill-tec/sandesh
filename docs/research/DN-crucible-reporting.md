@@ -1,10 +1,10 @@
 # DN — Sandesh reports each message's record to Crucible
 
-**Status:** DRAFT (2026-12-19). The owner has ruled on the design forks below; the endpoint's
-contract is still to be agreed with Crucible.
+**Status:** AGREED (2026-12-19). The owner ruled on the design forks below; Crucible's user
+approved the endpoint contract (Sandesh #1891).
 **Type:** Design Note
 **Release:** 0.5.0 (wave 20): CR-SAN-056 (D2, the setting), CR-SAN-057 (D1, D3, D4, the
-reporting; specified once the endpoint contract is agreed), CR-SAN-058 (the Pi tool)
+reporting, with the store identity), CR-SAN-058 (the Pi tool), CR-SAN-059 (test hygiene)
 **Owner:** Mainline - Sandesh
 **Asked by:** Model B (Sandesh #1885) and Crucible (Sandesh #1888), for Crucible 1.1.0's
 actor timeline. Crucible's own draft is its `docs/research/DN-crucible-agent-activity.md`.
@@ -28,7 +28,7 @@ Sandesh does this, not the agents:
 One report per message, per board. It carries only what both users approved:
 
 | field | from |
-|---|---|
+| --- | --- |
 | message id | `message.id` |
 | the id it replies to | `message.in_reply_to` (absent for a top-level message) |
 | sender address and its Sandesh project | `message.from_addr`, `address.project` |
@@ -90,22 +90,46 @@ Sandesh, and anyone who needs it fetches it by its id and project.
 - Tests never call a real board. They point the setting at a local stub server, or patch the
   module's post, always against a temp store.
 
-## Open — to settle with Crucible
+## The agreed contract (Crucible, #1891)
 
-1. **The endpoint:** its path, its version, and the JSON shape of the record above.
-2. **Identity across machines:** a message id is unique within one machine's store, not across
-   machines. If a board can hear from more than one machine, the record also needs a store
-   identifier. Whether Sandesh mints one (a random id kept in the store) is for this contract.
-3. **Authentication:** whether the endpoint needs a token. If it does, the token sits beside the
-   board URL in D2.
-4. **The answer Sandesh reads:** under D1, Sandesh needs only that the endpoint answers fast. It
-   ignores the answer's body. An idempotent endpoint, keyed by store and message id, makes any
-   future retry safe.
-5. **The timeout value:** 1 s is proposed; Crucible says the endpoint answers fast.
+- **Endpoint:** `POST <board>/api/v2/messages`, board-level. The path carries the API version;
+  the body carries the record's version.
+- **Record** (JSON, UTF-8), version 1:
+
+  ```json
+  {
+    "version": 1,
+    "store": "<a UUID Sandesh creates once per store>",
+    "id": 1890,
+    "inReplyTo": 1888,
+    "sentAt": "2026-12-19T03:22:56Z",
+    "kind": "reply",
+    "subject": "…",
+    "from": { "address": "Mainline - Sandesh", "project": "Sandesh" },
+    "recipients": [
+      { "address": "Mainline - Crucible", "project": "Crucible", "role": "to" }
+    ]
+  }
+  ```
+
+  `inReplyTo` is absent for a top-level message; `kind` (request, directive, fyi, reply) is
+  absent when the sender gave none; `sentAt` is UTC ISO-8601 ending in `Z`; `role` is `to` or
+  `cc`. Never a body or a summary.
+- **Identity:** the board keys a message on (`store`, `id`). Sandesh creates the store's UUID
+  once and never changes it, so ids from different machines never collide.
+- **Answers:** 201 for a new record; 200 with `changed:false` for a repeat (idempotent on
+  (`store`, `id`), so a retry can be added safely later); 400 with the reason for a malformed
+  record. Sandesh ignores the body. The board answers before it files anything, so 1 s is
+  comfortable.
+- **Authentication:** none; the board is a local service. A future token sits beside the board
+  URL (D2).
+- **Before Crucible 1.1.0:** a 1.0.x board answers 404, ignored like any other failure (D1).
+- **The board's side:** it maps each address to an actor from each project's metadata, files
+  each end into its own project, and records a project it does not know as an external party.
 
 ## Out of scope
 
 - Reporting reads, fetches, registrations or any event other than a sent message.
 - Any change to how a message is stored or delivered.
-- A spool or retry; D1 rules it out. A later change can add one; the idempotent key of open
-  point 4 keeps that door open.
+- A spool or retry; D1 rules it out. A later change can add one; the board's idempotent key
+  keeps that door open.
