@@ -6,7 +6,7 @@
 **Labels:** schema, migration, cli, mcp, reporting
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2
-**Status:** Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
 verbs: an explicit project, no `$SANDESH_PROJECT` fallback). Spec approved by the owner,
 2026-12-19.
 
