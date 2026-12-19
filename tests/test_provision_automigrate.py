@@ -46,6 +46,7 @@ if _REPO_ROOT not in sys.path:
 
 from sandesh import sandesh_db as s
 from sandesh import migrate
+from tests._migrate_helpers import rollback_until  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -120,8 +121,11 @@ class _TempDataHome(unittest.TestCase):
         Strategy:
           1. Call migrate.apply() to bring the store fully current (all
              migration ids recorded in _yoyo_migration).
-          2. DELETE the newest migration's row from _yoyo_migration so that
-             one migration is "pending" again — making the store behind.
+          2. Roll back one step at a time (``rollback_until``) until the
+             newest packaged migration is pending — its schema effect is
+             undone with its bookkeeping row, so the store is truly behind
+             (never a recorded-pending migration whose schema is present,
+             a state CR-SAN-061 rules out).
 
         Returns the db path.
         """
@@ -133,25 +137,21 @@ class _TempDataHome(unittest.TestCase):
         # ids are recorded.
         migrate.apply()
 
-        # Now delete the newest migration row to make the store behind.
+        # Roll back the newest migration so the store is truly behind.
         newest_id = _newest_migration_id()
         db = s.db_path()
-        raw = sqlite3.connect(db)
-        try:
-            raw.execute(
-                "DELETE FROM _yoyo_migration WHERE migration_id = ?",
-                (newest_id,),
-            )
-            raw.commit()
-        finally:
-            raw.close()
+        rollback_until(
+            newest_id,
+            rollback_fn=migrate.rollback,
+            status_fn=migrate.status,
+        )
 
         # Sanity: the id should now appear in pending.
         _applied, pending = migrate.status()
         self.assertIn(
             newest_id,
             pending,
-            f"Setup error: {newest_id!r} should be pending after row deletion "
+            f"Setup error: {newest_id!r} should be pending after rollback "
             f"but pending={pending}",
         )
         return db
