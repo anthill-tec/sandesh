@@ -254,6 +254,53 @@ def _at_schema_shape(con):
     return _store_shape(con) == _schema_shape()
 
 
+def _chain_steps():
+    """The chain in use (`migrate.migrations_dir()`), as `(id, path)` pairs of its
+    forward SQL files in chain order — or None when it cannot be replayed with the
+    standard library (the directory is unreadable, or holds a Python migration)."""
+    from . import migrate
+    directory = migrate.migrations_dir()
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return None
+    if any(n.endswith(".py") and not n.startswith("_") for n in names):
+        return None
+    return [
+        (n[: -len(".sql")], os.path.join(directory, n))
+        for n in names
+        if n.endswith(".sql") and not n.endswith(".rollback.sql")
+    ]
+
+
+def _place_store(con):
+    """Place an unrecorded, non-empty store by its shape (CR-SAN-061 §S1).
+
+    Replays the chain in use step by step on an in-memory scratch database with
+    the standard library (no yoyo), reading the scratch shape after each step,
+    and returns the id of the ONE step whose shape equals the store's. Returns
+    None when the store is *unplaceable*: no step matches, more than one does, a
+    step fails on the scratch database, or the chain cannot be replayed."""
+    steps = _chain_steps()
+    if not steps:
+        return None
+    target = _store_shape(con)
+    matches = []
+    scratch = sqlite3.connect(":memory:")
+    try:
+        for step_id, path in steps:
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    scratch.executescript(fh.read())
+            except (OSError, sqlite3.Error):
+                return None
+            if _store_shape(scratch) == target:
+                matches.append(step_id)
+    finally:
+        scratch.close()
+    return matches[0] if len(matches) == 1 else None
+
+
 def _schema_statements():
     """`_SCHEMA` split into its single statements, so creation can run them one by
     one inside one transaction (`executescript` would commit)."""
@@ -342,8 +389,10 @@ def _store_is_behind(con):
     - recorded (`_yoyo_migration` holds a row): behind ⟺ some packaged migration
       id (filenames in migrate.migrations_dir()) is NOT in the applied set;
     - empty (no Sandesh tables): not behind — the creation path builds it;
-    - unrecorded and non-empty: current when its shape equals `_SCHEMA`'s,
-      otherwise behind.
+    - unrecorded and non-empty: current when its shape equals `_SCHEMA`'s;
+      otherwise behind. A placeable store (`_place_store`, stdlib-only) is
+      behind; an unplaceable one is reported behind too, so `apply()` is
+      reached and refuses it, changing nothing.
     Returns False when migrations_dir() is unreadable."""
     if not _is_recorded(con):
         if not _store_tables(con):

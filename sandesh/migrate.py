@@ -49,13 +49,6 @@ def _require_deps():
 # this module stays stdlib-pure (AC1). The packaged migrations live alongside
 # this module under sandesh/migrations/.
 
-# The four baseline tables a pre-yoyo store already has. This constant is ONLY
-# the baseline-adoption probe (CR-SAN-022 DRIFT-4): shape functions enumerate
-# sqlite_master dynamically and must never hard-code a table list.
-_BASELINE_ID = "0001-baseline"
-_BASELINE_TABLES = ("address", "message", "message_recipient", "notifier")
-
-
 def migrations_dir():
     """Absolute path to the migrations directory.
 
@@ -112,32 +105,24 @@ def _read_migrations():
     return yoyo.read_migrations(migrations_dir())
 
 
-def _baseline_tables_exist(db_path):
-    """True if all four baseline tables already exist in ``db_path`` (a pre-yoyo
-    store provisioned by ``sandesh_db.setup`` before the migration engine)."""
-    import sqlite3
-    con = sqlite3.connect(db_path)
-    try:
-        rows = con.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-        ).fetchall()
-    finally:
-        con.close()
-    present = {r[0] for r in rows}
-    return all(t in present for t in _BASELINE_TABLES)
+class StorePlacementError(RuntimeError):
+    """An unrecorded store whose shape matches no single step of the chain in
+    use: ``apply()`` refuses it and changes nothing."""
 
 
-def _unrecorded_at_head(db_path):
-    """True when the store is unrecorded and has the shape ``_SCHEMA`` builds
-    (read with the stdlib, so it can be re-read inside yoyo's lock)."""
+def _unrecorded_placement(db_path):
+    """Read the store's record and place it, with the stdlib (so it can be
+    re-read inside yoyo's lock). Returns ``(False, None)`` for a recorded or
+    empty store; otherwise ``(True, step)``, where ``step`` is the id of the one
+    step whose shape it has, or None when it is unplaceable."""
     import sqlite3
 
     from . import sandesh_db
     con = sqlite3.connect(db_path)
     try:
-        return (not sandesh_db._is_recorded(con)
-                and bool(sandesh_db._store_tables(con))
-                and sandesh_db._at_schema_shape(con))
+        if sandesh_db._is_recorded(con) or not sandesh_db._store_tables(con):
+            return False, None
+        return True, sandesh_db._place_store(con)
     finally:
         con.close()
 
@@ -168,11 +153,13 @@ def apply():
 
     - An empty store goes through the creation path (``_SCHEMA`` built once),
       then is recorded like any store at the head.
-    - An unrecorded store at the head shape, with the packaged chain in use, has
-      the whole chain recorded as applied without running any (CR-SAN-061 §S1).
-    - Baseline-adoption glue (AC4): if the four baseline tables already exist (a
-      pre-yoyo store) AND ``0001-baseline`` has not yet been recorded, MARK it
-      applied, then apply any remaining pending migrations normally.
+    - An unrecorded, non-empty store is placed by its shape (CR-SAN-061 §S1):
+      at step ``k``, the migrations up to ``k`` are recorded as applied without
+      running, then the rest are applied. A store at the head places at the
+      last step (nothing runs); a pre-yoyo store places at ``0001``.
+    - An unplaceable store raises ``StorePlacementError`` and changes nothing.
+    The record is read again inside the lock, so concurrent callers record and
+    apply each step once.
     """
     from . import sandesh_db
     db_path = _db_path()
@@ -181,19 +168,16 @@ def apply():
     try:
         migrations = _read_migrations()
         with backend.lock():
-            if sandesh_db._packaged_chain_in_use() and _unrecorded_at_head(db_path):
-                _mark_pending(backend, migrations)
-                return
-
-            baseline = next((m for m in migrations if m.id == _BASELINE_ID), None)
-            if (
-                baseline is not None
-                and _baseline_tables_exist(db_path)
-                and not backend.is_applied(baseline)
-            ):
-                # Pre-yoyo store: record the baseline as applied without running it.
-                from yoyo.migrations import MigrationList
-                backend.mark_migrations(MigrationList([baseline]))
+            unrecorded, step = _unrecorded_placement(db_path)
+            if unrecorded:
+                ids = [m.id for m in migrations]
+                if step is None or step not in ids:
+                    raise StorePlacementError(
+                        f"Sandesh store {db_path} cannot be migrated: its shape "
+                        "matches no single migration step. Run `sandesh migrate "
+                        "--check` to see the difference."
+                    )
+                backend.mark_migrations(migrations[: ids.index(step) + 1])
 
             backend.apply_migrations(backend.to_apply(migrations))
     finally:
