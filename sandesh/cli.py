@@ -629,8 +629,9 @@ def _print_report(project, board):
 def cmd_report(args):
     usage = _report_usage(args)
     if usage:
-        print(f"sandesh report: error: {usage}", file=sys.stderr)
-        return 2
+        # The `report` subparser's own error(): its usage line, then the error,
+        # exit 2 — the same shape as argparse's usage errors.
+        args.report_usage_error(usage)
     con = sdb.connect()
     try:
         if args.board is not None or args.off:
@@ -1735,7 +1736,7 @@ def build_parser(axi_format="human", axi_context=None):
     g = p.add_mutually_exclusive_group()
     g.add_argument("--board", help="the board URL to report to")
     g.add_argument("--off", action="store_true", help="turn reporting off")
-    p.set_defaults(fn=cmd_report)
+    p.set_defaults(fn=cmd_report, report_usage_error=p.error)
 
     p = sub.add_parser("tombstone", parents=[fmt_common],
                        help="permanently retire an ARCHIVED project — purges its "

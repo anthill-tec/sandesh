@@ -43,6 +43,7 @@ import random
 import sqlite3
 import sys
 import time
+import unicodedata
 import urllib.parse
 
 DB_FILE = "sandesh.db"
@@ -1487,12 +1488,20 @@ def archive(con, project_id, by, *, force=False, wait_secs=None):
 def _validate_report_board(board):
     """CR-SAN-056 §S2: `board` must be an absolute http(s) URL (scheme
     case-insensitive) with a host, optionally a port and a path — no query, no
-    fragment, no user info, no leading/trailing whitespace (CR-SAN-057 appends
-    `/api/v2/messages` to it). Raises ValueError naming the broken requirement."""
+    fragment, no user info, no whitespace or control character anywhere
+    (CR-SAN-057 appends `/api/v2/messages` to it). Raises ValueError naming the
+    broken requirement."""
     if board != board.strip():
         raise ValueError(
             "report board must not have leading or trailing whitespace")
-    parts = urllib.parse.urlsplit(board)
+    # Checked on the raw string: urlsplit silently strips tab, CR and LF.
+    if any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in board):
+        raise ValueError(
+            "report board must not contain whitespace or control characters")
+    try:
+        parts = urllib.parse.urlsplit(board)
+    except ValueError as exc:
+        raise ValueError(f"report board is not a valid URL: {exc}") from exc
     if parts.scheme.lower() not in ("http", "https"):
         raise ValueError(
             "report board must be an absolute http or https URL "
