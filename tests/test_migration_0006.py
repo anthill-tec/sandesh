@@ -190,16 +190,21 @@ _TABLE_READS = {
 }
 
 
-def _data(db, drop=()):
+def _data(db, drop=(), only=None):
     """Every row and column value of the store's Sandesh tables (FTS excluded),
     as ``{table: (sorted columns, sorted rows)}``; ``drop`` names
-    ``(table, column)`` pairs left out of the read. A table outside
-    ``_TABLE_READS`` is reported by name, so an unexpected table still compares."""
+    ``(table, column)`` pairs left out of the read. ``only`` (the tables a
+    previous ``_data`` returned) restricts the read to those tables, so a store a
+    later migration widened is compared on the tables it held before. A table
+    outside ``_TABLE_READS`` is reported by name, so an unexpected table still
+    compares."""
     raw = sqlite3.connect(db)
     raw.row_factory = sqlite3.Row
     try:
         snap = {}
         for name in sorted(n for n in _table_names(db) if not _is_internal(n)):
+            if only is not None and name not in only:
+                continue
             if name not in _TABLE_READS:
                 snap[name] = "<unexpected table>"
                 continue
@@ -383,7 +388,8 @@ class Migration0006RecordedStoreAt0005Test(_Migration0006Base):
 
         self.assertIn("report_board", _project_column_names(self.db),
                       "0006 must have run (project.report_board present)")
-        self.assertEqual(_data(self.db, drop={("project", "report_board")}), before,
+        self.assertEqual(_data(self.db, drop={("project", "report_board")}, only=before),
+                         before,
                          "0006 must keep every row and every earlier column value")
 
     def test_apply_logs_0006_as_applied_and_leaves_none_pending(self):
@@ -550,7 +556,8 @@ class Migration0006UnrecordedReleasedStoreTest(_Migration0006Base):
             _project_rows(self.db, ("project_id", "report_board")),
             [("Alpha", None), ("Beta", None), ("Gamma", None)],
             "every project of the released store must read report_board NULL")
-        self.assertEqual(_data(self.db, drop={("project", "report_board")}), before,
+        self.assertEqual(_data(self.db, drop={("project", "report_board")}, only=before),
+                         before,
                          "every earlier row and column value must be kept")
 
 
