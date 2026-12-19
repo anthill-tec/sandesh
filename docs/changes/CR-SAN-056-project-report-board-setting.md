@@ -26,10 +26,13 @@ reports nothing: the reporting is CR-SAN-057.
 
 - Migration `0006-project-report-board.sql` (+ `.rollback.sql`) adds a nullable `report_board TEXT`
   column to `project`. `NULL` means reporting is off. Every existing project migrates to `NULL`.
-- The migration uses the house 12-step rebuild, as `0004` does, not `ALTER TABLE … ADD COLUMN`: a
-  fresh store already has the column, so applying `0006` to it must be harmless. The rebuild
-  carries every existing `project` column and row unchanged (state, timestamps, the cross-project
-  grant columns). The rollback rebuilds `project` without the column, again keeping every row.
+- The migration is `ALTER TABLE project ADD COLUMN report_board TEXT`. CR-SAN-061 (merged)
+  guarantees no migration runs on a store that already has its result (a new store is recorded at
+  creation; an unrecorded store is placed by its shape), so `0006` only ever runs on a store
+  without the column, and it copies no data. It changes the compared shape, as CR-SAN-061's
+  standing rule requires. The rollback rebuilds `project` without the column by the house 12-step
+  rebuild (as `0004`'s rollback does), keeping every row and every other column; `DROP COLUMN` is
+  not used, since the supported Pythons may ship SQLite older than 3.35.
 - `sandesh_db._SCHEMA` gains the same column, so a fresh store and a migrated store have the same
   `project` table.
 - The committed snapshot `sandesh/schema/current-schema.json` is regenerated with
@@ -40,17 +43,17 @@ reports nothing: the reporting is CR-SAN-057.
 - `set_report_board(con, project_id, by, board)`:
   - `by` must be the project's own Mainline (`Mainline - <project_id>`), as for `archive`;
   - the project must exist and be `active`;
-    - `board` must be an absolute `http` or `https` URL (the scheme in any case) with a host, and
-        may carry a port and a path. It is refused when it has a query, a fragment, user info, or
-        leading or trailing whitespace, since CR-SAN-057 appends `/api/v2/messages` to it. A refusal
-        names the requirement and leaves the setting unchanged. The URL is stored as given;
-    - returns `already` when the stored value equals `board`, else stores it and returns `set`.
+  - `board` must be an absolute `http` or `https` URL (the scheme in any case) with a host, and
+    may carry a port and a path. It is refused when it has a query, a fragment, user info, or
+    leading or trailing whitespace, since CR-SAN-057 appends `/api/v2/messages` to it. A refusal
+    names the requirement and leaves the setting unchanged. The URL is stored as given;
+  - returns `already` when the stored value equals `board`, else stores it and returns `set`.
 - `clear_report_board(con, project_id, by)`: the same `by` and project guards; returns `absent`
-    when nothing is stored, else clears it and returns `cleared`.
+  when nothing is stored, else clears it and returns `cleared`.
 - An unknown project is refused by set and clear with the `_require_active_project` error, and by
-    the read with `require_known_project`'s error, which names the known projects.
+  the read with `require_known_project`'s error, which names the known projects.
 - `report_board(con, project_id)`: the stored URL or `None`, for any caller, whatever the
-    project's state; an archived or tombstoned project's stored board is still read back.
+  project's state; an archived or tombstoned project's stored board is still read back.
 
 ### §S3 — CLI: `sandesh report`
 
@@ -99,7 +102,10 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
     and grant columns are unchanged;
   - a first-use store (created by `connect()`, never migrated) with a board and a cross-project
     grant both set keeps both through `migrate.apply()` (with CR-SAN-061 in place);
-  - rolling back `0006` removes the column and keeps every row and its other columns;
+  - rolling back `0006` removes the column and keeps every row and its other columns (the grant
+    columns and state included);
+  - an unrecorded store at `0005`'s shape (0.4.3's `_SCHEMA`) is placed at `0005` and `0006` runs
+    on it (`mark` for `0001`–`0005`, `apply` for `0006`), every earlier column value kept;
   - a fresh store's `project` table and a migrated store's have the same columns, and
     `dump_schema()` on a fully migrated store equals the committed `current-schema.json`.
 - [ ] **AC2** — library: `set_report_board(con, "Demo", "Mainline - Demo", "http://localhost:3849")`
@@ -139,6 +145,11 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
   `tests/test_mcp_thread_requester.py`, `tests/test_init_check.py` and
   `tests/test_init_command.py`. The exact count rises from 12 to 13, and every expected name set
   gains `sandesh_report`.
+- `tests/test_store_placement.py` (CR-SAN-061): `UnrecordedStoreAtReleasedSchemaPlacementTest`
+  assumes 0.4.3's `_SCHEMA` is the head shape. With `0006` it is `0005`'s shape: its placement
+  assertion becomes "placed at `0005-message-fts`, `0006` applied, none pending", and its data
+  check compares only the tables and columns the store held before (as the 0004 test in the same
+  module already does). The module docstring follows.
 
 ## Estimated size
 
@@ -149,8 +160,8 @@ Small–medium — a migration pair, ~60 lines across `sandesh_db.py`, `cli.py`,
 
 - A schema migration: the installer auto-migrates the global store on update, and the rollback
   must be exact.
-- A rebuild migration on the shared global store: a missed column would drop data on every
-  machine that upgrades. AC1 pins every existing column through the migration and the rollback.
+- The rollback rebuilds `project` on the shared global store: a missed column would drop data.
+  AC1 pins every existing column through the rollback.
 
 ## Non-goals
 
