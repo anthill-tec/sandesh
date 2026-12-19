@@ -366,6 +366,42 @@ def _open_store(path=None):
     return con
 
 
+_WAL_RETRY_BACKOFF_SECS = 0.01        # CR-SAN-061: pause between journal-mode switch attempts
+
+
+def _ensure_wal(con):
+    """Put the store in WAL mode, only when it is not already (CR-SAN-061 §S1).
+
+    Switching a rollback-journal store to WAL needs an exclusive lock, and SQLite
+    answers a held lock with SQLITE_BUSY at once rather than through busy_timeout.
+    The switch is therefore retried, with a short back-off, within the
+    BUSY_TIMEOUT_MS budget; a store another process switched meanwhile is success.
+    The lock error is re-raised when the budget runs out."""
+    deadline = None   # the clock is read only once a switch attempt has failed
+    while True:
+        mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(mode).lower() == "wal":
+            return
+        try:
+            mode = con.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        except sqlite3.OperationalError as e:
+            if not is_locked_error(e):
+                raise
+            if deadline is None:
+                deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000.0
+            elif time.monotonic() >= deadline:
+                raise
+        else:
+            if str(mode).lower() == "wal":
+                return
+            if deadline is None:
+                deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000.0
+            elif time.monotonic() >= deadline:
+                raise sqlite3.OperationalError(
+                    f"could not switch the store to WAL mode (journal mode stays {mode!r})")
+        time.sleep(_WAL_RETRY_BACKOFF_SECS)
+
+
 def build_store(path=None):
     """Run the creation path on the store at `path` (default: the global DB):
     build it when empty, set WAL, close. Returns True when it built the store.
@@ -373,7 +409,7 @@ def build_store(path=None):
     con = _open_store(path)
     try:
         created = _create_if_empty(con)
-        con.execute("PRAGMA journal_mode=WAL")
+        _ensure_wal(con)
         con.commit()
     finally:
         con.close()
@@ -448,7 +484,7 @@ def connect():
     library code). The common, not-behind path adds ~one cheap query."""
     con = _open_store()
     created = _create_if_empty(con)
-    con.execute("PRAGMA journal_mode=WAL")
+    _ensure_wal(con)
     con.commit()
     if created:
         _record_created_store()
