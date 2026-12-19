@@ -768,13 +768,12 @@ def cmd_init(args):
     else:
         # [migrate] absent: probe whether the store is schema-behind without
         # importing yoyo. A behind store cannot self-heal → exit with remediation.
-        os.makedirs(sdb.root_dir(), exist_ok=True)
+        # The one creation path (CR-SAN-061 §S1): _SCHEMA only on an empty store.
+        sdb.build_store()
         import sqlite3
         probe = sqlite3.connect(sdb.db_path())
         probe.row_factory = sqlite3.Row
         try:
-            probe.executescript(sdb._SCHEMA)
-            probe.commit()
             behind = sdb._store_is_behind(probe)
         finally:
             probe.close()

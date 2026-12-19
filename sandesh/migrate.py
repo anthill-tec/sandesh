@@ -127,31 +127,77 @@ def _baseline_tables_exist(db_path):
     return all(t in present for t in _BASELINE_TABLES)
 
 
-def apply():
-    """Apply pending migrations to the global Sandesh DB.
+def _unrecorded_at_head(db_path):
+    """True when the store is unrecorded and has the shape ``_SCHEMA`` builds
+    (read with the stdlib, so it can be re-read inside yoyo's lock)."""
+    import sqlite3
 
-    Baseline-adoption glue (AC4): if the four baseline tables already exist (a
-    pre-yoyo store) AND ``0001-baseline`` has not yet been recorded, MARK it
-    applied — recording it without re-running the CREATE TABLE statements that
-    would otherwise collide with the existing tables — then apply any remaining
-    pending migrations normally. A brand-new empty store has no tables, so
-    ``0001-baseline`` simply applies normally.
-    """
-    db_path = _db_path()
+    from . import sandesh_db
+    con = sqlite3.connect(db_path)
+    try:
+        return (not sandesh_db._is_recorded(con)
+                and bool(sandesh_db._store_tables(con))
+                and sandesh_db._at_schema_shape(con))
+    finally:
+        con.close()
+
+
+def _mark_pending(backend, migrations):
+    """Record every migration not yet recorded as applied, running none. The
+    caller holds yoyo's lock, so the record read here is the current one."""
+    pending = backend.to_apply(migrations)
+    if pending:
+        backend.mark_migrations(pending)
+
+
+def record_created_store():
+    """Record a store just built by the creation path (CR-SAN-061 §S1): every
+    packaged migration marked applied, none run, under yoyo's lock, marking
+    only the ids not yet recorded (re-read inside the lock)."""
     backend = _backend()
-    migrations = _read_migrations()
+    try:
+        migrations = _read_migrations()
+        with backend.lock():
+            _mark_pending(backend, migrations)
+    finally:
+        backend.connection.close()
 
-    baseline = next((m for m in migrations if m.id == _BASELINE_ID), None)
-    if (
-        baseline is not None
-        and _baseline_tables_exist(db_path)
-        and not backend.is_applied(baseline)
-    ):
-        # Pre-yoyo store: record the baseline as applied without running it.
-        from yoyo.migrations import MigrationList
-        backend.mark_migrations(MigrationList([baseline]))
 
-    backend.apply_migrations(backend.to_apply(migrations))
+def apply():
+    """Apply pending migrations to the global Sandesh DB, under yoyo's lock.
+
+    - An empty store goes through the creation path (``_SCHEMA`` built once),
+      then is recorded like any store at the head.
+    - An unrecorded store at the head shape, with the packaged chain in use, has
+      the whole chain recorded as applied without running any (CR-SAN-061 §S1).
+    - Baseline-adoption glue (AC4): if the four baseline tables already exist (a
+      pre-yoyo store) AND ``0001-baseline`` has not yet been recorded, MARK it
+      applied, then apply any remaining pending migrations normally.
+    """
+    from . import sandesh_db
+    db_path = _db_path()
+    sandesh_db.build_store(db_path)
+    backend = _backend()
+    try:
+        migrations = _read_migrations()
+        with backend.lock():
+            if sandesh_db._packaged_chain_in_use() and _unrecorded_at_head(db_path):
+                _mark_pending(backend, migrations)
+                return
+
+            baseline = next((m for m in migrations if m.id == _BASELINE_ID), None)
+            if (
+                baseline is not None
+                and _baseline_tables_exist(db_path)
+                and not backend.is_applied(baseline)
+            ):
+                # Pre-yoyo store: record the baseline as applied without running it.
+                from yoyo.migrations import MigrationList
+                backend.mark_migrations(MigrationList([baseline]))
+
+            backend.apply_migrations(backend.to_apply(migrations))
+    finally:
+        backend.connection.close()
 
 
 def rollback():
