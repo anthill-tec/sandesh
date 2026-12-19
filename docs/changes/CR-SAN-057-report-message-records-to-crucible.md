@@ -112,6 +112,10 @@ Built from the committed message, exactly in the contract's shape:
 - `docs/USER_GUIDE.md`: what each report carries, that the body is never sent, the 1 s best effort,
   and that a message sent while its board is down never reaches the timeline.
 - `CLAUDE.md`: the `store` table, migrations through `0007`, and the reporting step in the send path.
+- CR-SAN-056's interim "nothing is sent yet; the sending arrives in a later release" wording is
+  replaced, wherever it appears (`docs/USER_GUIDE.md`, `README.md`, the MCP server's
+  `instructions`, `sandesh/data/usage-scenarios.md`), by what now happens: the record (never the
+  body) is sent to the board after each send, best effort.
 
 ## Acceptance criteria
 
@@ -164,6 +168,11 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 report; the wait is one deadline over every board.
 
 **Approved existing-test edits:**
+
+- `tests/test_report_docs.py` (owner ruling, 2026-12-20): the two pins that the MCP `instructions`
+  and the `sandesh_report` usage row say "later release" are inverted: each asserts the text no
+  longer says "later release" and does say the record is sent to the board, best effort, never
+  the body.
 
 - `tests/test_migration_0006.py` (owner ruling, 2026-12-20; missed by the gap analysis):
   `Migration0006RecordedStoreAt0005Test.test_apply_keeps_every_other_table_and_value` and
