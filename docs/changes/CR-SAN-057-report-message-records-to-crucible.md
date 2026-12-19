@@ -193,6 +193,11 @@ Medium — a migration pair, ~90 lines in a new `sandesh/report.py`, a few lines
 ## Risk
 
 - A send to a project whose board is unreachable takes up to 1 s longer, however many boards.
+- A board named by a hostname whose name lookup hangs: `send()` still returns within 1 s, but the
+  posting thread lives for as long as the system resolver takes (often 10–30 s), since a socket
+  timeout does not cover `getaddrinfo`. In a long-running MCP server such threads can pile up,
+  bounded by the sends made meanwhile, and clear themselves. A board on `localhost` or an IP
+  address is unaffected (VERIFY V3; a later CR may bound the lookup).
 - A second schema migration in one release; both are auto-applied by the installer.
 - Tests start real local HTTP servers; each binds an ephemeral port on `127.0.0.1` and is shut down
   in teardown.
