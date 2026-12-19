@@ -124,6 +124,9 @@ project is archived its participants can neither send nor receive, and
 sandesh_unarchive restores it (messages and read state survive untouched).
 Tombstoning is a destructive, backend-admin CLI action with no MCP tool; a
 tombstoned project's traffic is hidden from all reads (inbox/fetch/thread).
+sandesh_report names the Crucible board a project reports its message records to
+(never a body): the project's own Mainline sets it (board) or clears it (off);
+any caller reads it back. Reporting is off by default.
 
 Finding mail: sandesh_inbox and sandesh_fetch accept composable filters
 (sender, sender_project, kind, since, until, subject_like). The sender_project

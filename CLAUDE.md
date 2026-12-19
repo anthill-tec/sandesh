@@ -78,9 +78,9 @@ sandesh/                         (this repo — source of truth)
 │   ├── _toon.py        VENDORED TOON codec (verbatim copy of the fleet's toon.py; never edit — re-vendor)
 │   ├── _toon_provenance.py   TOON_SOURCE_SHA256 pin of the vendored codec (checked by tests/test_toon_vendor.py)
 │   ├── notify.py       the blocking mailbox watcher (run() + a thin main; final AXI envelope in machine mode)
-│   ├── mcp_server.py   the MCP adapter (12 tools; optional [mcp] extra)
+│   ├── mcp_server.py   the MCP adapter (13 tools; optional [mcp] extra)
 │   ├── migrate.py      the yoyo-backed migration engine (optional [migrate] extra)
-│   ├── migrations/     0001-baseline … 0005-message-fts (+ rollbacks)
+│   ├── migrations/     0001-baseline … 0006-project-report-board (+ rollbacks)
 │   ├── schema/current-schema.json   committed snapshot (CI gate: == migrate --dump-schema)
 │   └── data/usage-scenarios.md      the sandesh://usage MCP resource content
 ├── integrations/pi/    the Pi extension (bun/TS; npm @anthill-tec/sandesh-pi; 16 tools + native wake)
@@ -129,7 +129,7 @@ tombstoned id).
 | `message` | the **envelope** — `subject` (NOT NULL), `kind`, `in_reply_to`, `body_path` (NULL = subject-only; else a FULL absolute path) |
 | `message_recipient` | **per-message addressees** — (`message_id`, `recipient`, `role` to/cc, `read_at`); PK `(message_id, recipient)` |
 | `notifier` | **per-session watcher liveness** — PK `recipient`, `pid`, `token` (uuid/launch), `heartbeat_at`, `tombstone` |
-| `project` | the **project tracker** — PK `project_id`, `state` (CHECK `active`\|`archived`\|`tombstoned`), `created_at`/`archived_at`/`tombstoned_at` |
+| `project` | the **project tracker** — PK `project_id`, `state` (CHECK `active`\|`archived`\|`tombstoned`), `created_at`/`archived_at`/`tombstoned_at`, `report_board` (the Crucible board URL the project reports to; NULL = off — CR-SAN-056) |
 
 ### Modules
 - **`sandesh_db.py`** — the entire model + operations. Stateless functions taking a
@@ -251,6 +251,9 @@ sandesh tombstone --project Demo --by <admin> --yes       # PERMANENT; archived-
                                                           # ONLY the install-assigned super-admin;
                                                           # interactive confirm unless --yes
 sandesh tombstone --project Demo --by <admin> --dry-run   # purge counts, writes nothing
+sandesh report --project Demo --by "Mainline - Demo" --board http://localhost:3849  # own Mainline
+sandesh report --project Demo --by "Mainline - Demo" --off  # reporting off (the default)
+sandesh report --project Demo                             # read back (anyone)
 ```
 Env: `$SANDESH_PROJECT`, `$SANDESH_ADDRESS` (caller's own address),
 `$SANDESH_POLL_SECONDS`. `notify` exit codes: `0` mail / `2` timeout / `3` tombstoned /
@@ -331,8 +334,8 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
   pragma (NOT schema) — no migration.
 - **`--format` is presentation-only and shares the `--project` idiom (CR-SAN-047).**
   `--format {human,toon,json}` lives on a `fmt_common` parent (`default=argparse.SUPPRESS`) that
-  the `common` parent inherits and that the ten project-free/own-`--project` verbs (search, grant,
-  revoke, archive, unarchive, tombstone, migrate, consolidate, reindex, init) take directly, so it
+  the `common` parent inherits and that the eleven project-free/own-`--project` verbs (search, grant,
+  revoke, archive, unarchive, report, tombstone, migrate, consolidate, reindex, init) take directly, so it
   works before *or* after EVERY verb (resolved `args.format` → `$SANDESH_FORMAT` → `human`);
   removing SUPPRESS breaks one position, exactly as for `--project`. Machine-mode **usage
   errors** (unknown flag/verb, bad `--fields`, missing subcommand) are handled by a
@@ -359,10 +362,10 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
 
 ## The MCP server (shipped — Wave 2 + 6 + 7)
 
-`sandesh/mcp_server.py` (FastMCP, stdio; the optional **`[mcp]`** extra) exposes **12 tools**:
+`sandesh/mcp_server.py` (FastMCP, stdio; the optional **`[mcp]`** extra) exposes **13 tools**:
 setup, register, unregister, addressbook, send, reply, inbox, fetch, thread (Wave 2),
-archive, unarchive (Wave 6 — tombstone/grant/revoke/admin are NEVER exposed), and search
-(Wave 7). Inbox/fetch carry the six filter params; `project_id` is optional everywhere it
+archive, unarchive (Wave 6 — tombstone/grant/revoke/admin are NEVER exposed), search
+(Wave 7), and report (CR-SAN-056 — a project's report board). Inbox/fetch carry the six filter params; `project_id` is optional everywhere it
 can be derived (and accepted-but-unused on the recipient-keyed tools). Errors map
 `ValueError`/`PermissionError` → `ToolError`. **The wake is NOT in MCP** — `notify` stays a
 background process (the agent's host re-invokes it; see the wake section above). The Pi

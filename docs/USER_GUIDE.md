@@ -214,6 +214,32 @@ watcher, then unregister.
   CLI action. A retired project's traffic is hidden from all reads, and (as above) a
   listener that stops because its project was retired must **not** be relaunched.
 
+### Reporting a project to a Crucible board
+
+A project can name the Crucible board it reports to: its message records (who sent
+what to whom, the subject and kind, when) go to that board. The body of a message is
+never reported. Reporting is **off by default** — no board is set. This release only
+stores the setting; the sending itself arrives in a later release (CR-SAN-057).
+
+Only the project's own Mainline turns it on or off; anyone can read it back:
+
+```bash
+sandesh report --project P --by "Mainline - P" --board http://localhost:3849  # on
+sandesh report --project P --by "Mainline - P" --off                          # off
+sandesh report --project P                                                    # read back
+```
+
+- `--project` is required on the verb (no `$SANDESH_PROJECT` fallback), and the
+  project must be active to change the setting.
+- The board is an absolute `http` or `https` URL with a host, optionally a port and a
+  path. A URL with a query, a fragment, user info, or surrounding whitespace is
+  refused. It is stored as given.
+- Setting the same board again answers `already`; turning off a project that has no
+  board answers `absent`. Neither is an error.
+- An archived project's board can still be read back.
+- MCP users call `sandesh_report` (`project_id`, plus `by` with `board` or `off` to
+  change it).
+
 ---
 
 ## Machine output for agents (`--format toon|json`)
