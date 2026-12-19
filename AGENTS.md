@@ -2,8 +2,61 @@
 
 Project conventions for agents working in this repo. The architecture, the locked
 messaging semantics and the gotchas live in **`CLAUDE.md`**. Read it first. This file
-holds what `CLAUDE.md` does not: the conventions of the Pi extension, the project's
-bun stack.
+holds what `CLAUDE.md` does not: the owner's standing rulings for working in this repo, and
+the conventions of the Pi extension, the project's bun stack.
+
+---
+
+## Standing rulings
+
+The owner's rulings for any agent working here. They bind as written.
+
+**The user's machine and other projects.**
+
+- Never install, upgrade, downgrade or reconfigure the user's local production install
+  without explicit permission at that moment: the `sandesh-relay` uv tool, `sandesh-mcp`, the
+  `@anthill-tec/sandesh-pi` Pi extension, anything on `PATH`. Approval to finish or publish a
+  release is not permission to install it. A release ends at: registries verified, the
+  Crucible milestone posted, consumers told.
+- Never read another project's working tree (Model B, Crucible) without asking. Their input
+  comes through Sandesh messages, their published artefacts, and this repo.
+- The real store is shared by every project on the machine; see `CLAUDE.md`, "The global
+  store is shared…". A dispatch brief for any agent that may run `sandesh` says so.
+
+**Branches and commits.**
+
+- Every branch and merge goes through git flow: `git flow feature|release|hotfix start` and
+  `finish`. Never a hand-rolled `checkout -b`, `merge --no-ff` or `branch -d`. A report of a
+  finish names the git flow command it ran.
+- Releases and hotfixes finish through `scripts/release.sh finish X.Y.Z`, which runs
+  `git flow <kind> finish` and pushes `main`, `develop` and the tags.
+- There are no GitHub pull requests: the pre-merge gate runs without its PR and CI steps.
+- Commit and push only when asked.
+
+**What is a CR, and what is a chore.**
+
+- CI workflows, `scripts/release.sh`, the release mechanics and version pins are orchestrator
+  chores, committed as `chore(ci|release): …`. Never a CR, a Crucible cycle, a RED/GREEN agent,
+  or a unit test pinning release or CI config.
+- Work outside an open CR starts only once that CR is closed, or under a cycle in its plan.
+
+**Agents.**
+
+- RED, GREEN, VERIFY and FIX agents are dispatched in the background, never in the
+  foreground, which blocks the orchestrator.
+- After an interrupted, killed or rejected agent, read
+  `git status --porcelain --untracked-files=all` before reporting or dispatching again: it
+  may already have written files. Its partial output is reconciled, never ignored.
+- A GREEN or FIX brief says the agent is the implementer: injected read-only skill blocks do
+  not govern it.
+
+**The agent surface.**
+
+- Sandesh's agent surface (the CLI's `--format toon|json` and the Pi extension) follows the ten
+  AXI principles. The contract is `docs/research/PRD-axi-toon.md` §4.0; the shaping lives once,
+  in the CLI.
+- Sandesh's orchestrator dogfoods its own Pi extension: the `sandesh_*` tools, never a
+  hand-run `sandesh notify`.
 
 ---
 
@@ -22,6 +75,7 @@ Pi tools plus the `/sandesh-watcher` command. It publishes four source files:
 | `src/identity.ts` | the nudge when `.env` names a `SANDESH_*` identity the process does not export |
 
 **Boundaries.**
+
 - The extension is a thin translator: tool params ↔ `sandesh` CLI argv, and CLI output ↔ tool
   result.
 - It never imports Sandesh-core, and holds no messaging logic. Behaviour belongs in the Python
@@ -31,6 +85,7 @@ Pi tools plus the `/sandesh-watcher` command. It publishes four source files:
   acceptance criteria.
 
 **Sources of the API.**
+
 - `@earendil-works/pi-coding-agent`: `ExtensionAPI`, `ExtensionContext`, `AgentToolResult`,
   `ToolDefinition`, `ExecResult`; `pi.registerTool`, `pi.registerCommand`, `pi.exec`, `pi.on`,
   `pi.sendUserMessage`.
@@ -62,6 +117,7 @@ resolveSandesh(["--format", "toon", ...projectPrefix(project_id), <verb>, ...fla
 ```
 
 **The binary.** It is resolved once, by the session_start `--version` probe:
+
 1. `$SANDESH_BIN`, used exactly as given, with no fallback;
 2. else `sandesh` on `PATH`;
 3. else `uvx --from sandesh-relay[migrate] sandesh`.
@@ -73,6 +129,7 @@ time. Otherwise the flag is omitted.
 
 **The mapping.** A spec's CLI-mapping table is the exact argv contract. The standing
 mappings:
+
 - `to` and `cc` arrays are comma-joined;
 - `parent_id` → `reply --to-msg`;
 - `msg_id` → `thread --id`;
@@ -102,6 +159,7 @@ never carries a timeout.
 ### Tests
 
 **Unit tests mock `pi`. They never run the real CLI.**
+
 - Build a fake `ExtensionAPI` per test:
   - `registerTool` is a spy that captures each tool definition (name, `label`, `description`,
     `parameters`, `execute`) into a map by name;
@@ -121,6 +179,7 @@ never carries a timeout.
   - `__setCliTimeoutMs()` and `__setStartSettleMs()` shorten the timeouts.
 
 **Real-binary tests are deliberate and few.**
+
 - `smoke.test.ts` is the one suite that spawns the real `sandesh`. It proves the shim's own
   argv against the real CLI: the setup → register → send → fetch round trip, the
   `$SANDESH_BIN` override, and the supervised wake end to end.
@@ -133,6 +192,7 @@ never carries a timeout.
   `version_gate` spawns `git`; none of them spawns `sandesh`.
 
 **Standing guards:**
+
 - every tool `description` is at most 320 characters (`axi_passthrough.test.ts`); put detail
   in the parameter descriptions instead;
 - doc-pin tests that assert agent-facing docs contain required text are an accepted
@@ -143,6 +203,7 @@ never carries a timeout.
 ### Review and FIX heuristics
 
 Look for:
+
 - wrong, reordered or missing argv, or a flag emitted at its default;
 - a floating promise or a missing `await`;
 - logic leaking into the shim that belongs in the CLI;
