@@ -789,21 +789,17 @@ class MigrateBaselineAdoptionTest(unittest.TestCase):
             os.environ["XDG_DATA_HOME"] = self._orig_xdg
 
     def _make_pre_yoyo_store(self, project_id, data_home):
-        """Create a store via sandesh_db.setup() (four tables, no _yoyo_migration).
-        Returns the db_path.
+        """Build an unrecorded store by hand at 0001-baseline's shape (four
+        tables, no _yoyo_migration). Returns the db_path.
         """
         import os
         os.environ["XDG_DATA_HOME"] = data_home
-        from sandesh import sandesh_db
-        sandesh_db.setup(project_id)
-        db_path = os.path.join(
-            data_home, "sandesh", "sandesh.db"
-        )
+        db_path = _make_unrecorded_baseline_store(data_home)
         # Verify: _yoyo_migration must NOT exist at this point
         tables = _list_user_tables(db_path)
         if "_yoyo_migration" in tables:
             raise AssertionError(
-                "_yoyo_migration should not exist in a sandesh_db.setup()-only store"
+                "_yoyo_migration should not exist in a hand-built unrecorded store"
             )
         return db_path
 
@@ -986,6 +982,27 @@ def _run_cli(argv, data_home, extra_env=None):
         env=env,
         cwd=_REPO_ROOT,
     )
+
+
+def _make_unrecorded_baseline_store(data_home):
+    """Build <data_home>/sandesh/sandesh.db BY HAND at 0001-baseline's shape:
+    execute the packaged 0001-baseline.sql into an empty file with sqlite3.
+    No _yoyo* tables — the store is unrecorded. Never calls setup()/connect(),
+    which record a new store at creation. Returns the db_path.
+    """
+    sandesh_dir = os.path.join(data_home, "sandesh")
+    os.makedirs(sandesh_dir, exist_ok=True)
+    db_path = os.path.join(sandesh_dir, "sandesh.db")
+    baseline = os.path.join(_REPO_ROOT, "sandesh", "migrations", "0001-baseline.sql")
+    with open(baseline, encoding="utf-8") as f:
+        sql = f.read()
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(sql)
+        con.commit()
+    finally:
+        con.close()
+    return db_path
 
 
 def _setup_project(project_id, data_home):
@@ -2703,7 +2720,7 @@ class MigrateCheckPendingExitsNonZeroTest(unittest.TestCase):
     names the pending migration(s) in its output.
 
     A 'pending' store is one where yoyo has not yet been applied — e.g. a store
-    provisioned by sandesh_db.setup() (four tables, no _yoyo_migration).
+    built by hand at 0001-baseline's shape (four tables, no _yoyo_migration).
 
     RED: --check not recognised → argparse exits 2; OR --check not dispatched
     correctly → exits 0 (wrong).
@@ -2722,13 +2739,13 @@ class MigrateCheckPendingExitsNonZeroTest(unittest.TestCase):
             os.environ["XDG_DATA_HOME"] = self._orig_xdg
 
     def _make_unmigrated_store(self, project_id, data_home):
-        """Provision a store via sandesh_db.setup() — tables exist, no _yoyo_migration."""
-        _setup_project(project_id, data_home)
+        """Build an unrecorded store by hand at 0001's shape — tables exist, no _yoyo_migration."""
+        _make_unrecorded_baseline_store(data_home)
 
     def test_check_on_pending_store_exits_nonzero(self):
         """--check on a store with pending migrations must exit NON-ZERO.
 
-        The store is provisioned by sandesh_db.setup() (tables present, 0001-baseline
+        The store is built by hand at 0001's shape (tables present, 0001-baseline
         NOT recorded in _yoyo_migration) → 0001-baseline is pending.
 
         RED: --check not wired → argparse exits 2 (also non-zero, but wrong reason);
