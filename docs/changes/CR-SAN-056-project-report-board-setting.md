@@ -153,6 +153,10 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
   assertion becomes "placed at `0005-message-fts`, `0006` applied, none pending", and its data
   check compares only the tables and columns the store held before (as the 0004 test in the same
   module already does). The module docstring follows.
+- `tests/test_provision_automigrate.py`: `_make_behind_store` makes the store truly behind by
+  rolling back the newest migration (`rollback_until`, as the `test_fts_index` edit does) instead
+  of deleting its `_yoyo_migration` row and keeping its schema effect, a state CR-SAN-061 rules
+  out for a real store. Both `AC1LazyMigrateAppliesTest` assertions are kept unchanged.
 
 ## Estimated size
 
