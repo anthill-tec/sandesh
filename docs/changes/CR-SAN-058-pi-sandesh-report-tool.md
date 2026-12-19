@@ -8,6 +8,9 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2;
 [AGENTS.md](../../AGENTS.md) "The Pi extension"
 
+**Status:** Pre-review: due — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
+for every tool, with the test edits that needs). Re-scored 2 → 3.
+
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
 
@@ -35,12 +38,17 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 
 ### §S2 — the CLI version gate
 
-- `MIN_CLI_VERSION` rises to `0.5.0`, the first CLI with `report`.
+- `MIN_CLI_VERSION` rises to `0.5.0`, the first CLI with `report` (owner ruling, 2026-12-20,
+  kept after the gap analysis showed its cost: every tool refuses a 0.4.x CLI at session start,
+  and the test edits below).
 
 ### §S3 — docs
 
 - The Pi README's tool table gains a `sandesh_report` row; the tool count in the README and in
   `index.ts`'s header reads 17.
+- The minimum CLI version reads `0.5.0` wherever it is stated: the Pi README's prerequisite
+  heading and text, and `docs/USER_GUIDE.md`'s Pi section; both say to upgrade the CLI and the
+  extension together.
 
 ## Acceptance criteria
 
@@ -64,9 +72,28 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 - [ ] **AC5** — the registered tool count is 17; the `sandesh_report` description is at most 320
   characters; the README row exists. Full `bun test` and `tsc --noEmit` green.
 
+**Approved existing-test edits** (all in `integrations/pi/src/`; no assertion's intent changes):
+
+- **Tool count 16 → 17**, the expected name lists gaining `sandesh_report`: `index.test.ts`,
+  `prereq.test.ts`, `uvx_provision.test.ts` (AC4a, AC4f), `wake.test.ts`, `docs.test.ts` (the
+  README's registered-names list).
+- **A mocked `--version` answer meant to pass the gate** (`sandesh 0.4.2` / `0.4.3`) becomes
+  `sandesh 0.5.0`: `ambient.test.ts`, `cli_timeout.test.ts`, `env_nudge.test.ts`,
+  `notify_fields.test.ts`, `unregister_stops_watcher.test.ts`, `uvx_provision.test.ts`,
+  `wake_lifecycle.test.ts`, `wake.test.ts`. A mock meant to fail the gate stays below it.
+- **The gate's boundary suites** move to the new minimum: `version_gate.test.ts` (AC3) and
+  `version_gate_040.test.ts` (AC11). The exact minimum `0.5.0` arms; `0.4.3` (the newest release
+  below it) takes the too-old path; a version above (`0.5.1`, `1.0.0`) arms; every too-old notice
+  names `0.5.0`. Their test names and the describe titles follow. Every non-boundary case is kept.
+- **Docs pins**: `docs.test.ts`'s "names the raised 0.4.2 minimum CLI version" pins (README and
+  the USER_GUIDE Pi section) name `0.5.0`.
+
+Any other existing test that needs an edit is escalated.
+
 ## Estimated size
 
-Small — ~30 lines in `index.ts`; ~10 tests; a README row.
+Small — ~30 lines in `index.ts`; ~10 new tests; a README row; ~40 mechanical edits across 11
+existing test files for the raised gate.
 
 ## Risk
 
