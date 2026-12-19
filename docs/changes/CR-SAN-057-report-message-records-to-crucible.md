@@ -149,7 +149,9 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
   - a store whose `store` row is deleted, with a board set → `send` succeeds and no request is
     made;
   - with the CLI in `--format toon` and `PYTHONWARNINGS=default` in its env, each of these leaves
-    stdout a single valid envelope and stderr empty.
+    stdout a single valid envelope and stderr holding only `send`'s own human line (the
+    machine-mode contract of CR-SAN-047 §S3): the report adds nothing to either;
+  - in process, a send to a board answering 500 records no `ResourceWarning`.
 - [ ] **AC6** — wiring (real processes): `sandesh --format toon send …` and `sandesh --format toon
   reply …` run as subprocesses each reach the stub with the §S2 record; the MCP server's
   `sandesh_send` tool (production server, as in `test_mcp_e2e.py`) reaches it too.
