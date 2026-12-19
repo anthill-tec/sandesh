@@ -600,6 +600,51 @@ def cmd_archive(args):
     return 0
 
 
+def _report_usage(args):
+    """The `report` argument combinations argparse cannot express (CR-SAN-056
+    §S3): a write needs --by, and --by needs a write. Returns the usage
+    message, or None when the combination is valid."""
+    write = args.board is not None or args.off
+    if write and not args.by:
+        return "--board/--off needs --by '<the project's Mainline address>'"
+    if args.by and not write:
+        return "--by needs --board <url> or --off (a read takes neither)"
+    return None
+
+
+def _report_write(con, args):
+    """Perform the `report` write the args name; returns the library's result."""
+    if args.off:
+        return sdb.clear_report_board(con, args.project, args.by)
+    return sdb.set_report_board(con, args.project, args.by, args.board)
+
+
+def _print_report(project, board):
+    if board is None:
+        print(f"project {project!r}: reporting is off")
+    else:
+        print(f"project {project!r} reports to {board}")
+
+
+def cmd_report(args):
+    usage = _report_usage(args)
+    if usage:
+        print(f"sandesh report: error: {usage}", file=sys.stderr)
+        return 2
+    con = sdb.connect()
+    try:
+        if args.board is not None or args.off:
+            _report_write(con, args)
+        board = sdb.report_board(con, args.project)
+    except (ValueError, PermissionError) as exc:
+        print(f"[sandesh] {exc}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        con.close()
+    _print_report(args.project, board)
+    return 0
+
+
 def _print_unarchived(args):
     print(f"unarchived project {args.project!r} (by {args.by}) — active again")
 
@@ -1189,6 +1234,27 @@ def axi_archive(args):
     return _axi_lifecycle(args, "archived", op, _print_archived)
 
 
+def axi_report(args):
+    """`report` in machine mode (CR-SAN-056 §S3): `project`, `board` (URL or
+    None) and, after a write, `result`. A bad combination is a usage error."""
+    usage = _report_usage(args)
+    if usage:
+        raise _UsageError(usage)
+    con = sdb.connect()
+    try:
+        fields = {"project": args.project}
+        result = None
+        if args.board is not None or args.off:
+            result = _report_write(con, args)
+        fields["board"] = sdb.report_board(con, args.project)
+    finally:
+        con.close()
+    if result is not None:
+        fields["result"] = result
+    _print_report(args.project, fields["board"])
+    return 0, fields
+
+
 def axi_unarchive(args):
     if args.dry_run:
         def preview(con):
@@ -1375,6 +1441,7 @@ AXI_FN = {
     "addressbook": axi_addressbook, "inbox": axi_inbox, "fetch": axi_fetch,
     "send": axi_send, "reply": axi_reply, "register": axi_register,
     "unregister": axi_unregister, "archive": axi_archive, "unarchive": axi_unarchive,
+    "report": axi_report,
     "search": axi_search, "thread": axi_thread, "projects": axi_projects,
     "setup": axi_setup, "grant": axi_grant, "revoke": axi_revoke,
     "tombstone": axi_tombstone, "status": axi_status, "notify": axi_notify,
@@ -1657,6 +1724,18 @@ def build_parser(axi_format="human", axi_context=None):
     p.add_argument("--dry-run", dest="dry_run", action="store_true",
                    help="report would-be state; write nothing")
     p.set_defaults(fn=cmd_unarchive)
+
+    # CR-SAN-056 §S3: a project's report board. A lifecycle verb: --project is
+    # the TARGET, required on the verb, with no $SANDESH_PROJECT fallback.
+    p = sub.add_parser("report", parents=[fmt_common],
+                       help="set (--board), clear (--off) or read a project's "
+                            "report board (writes: its own Mainline only)")
+    p.add_argument("--project", required=True, help="the project")
+    p.add_argument("--by", help="the project's own Mainline address (writes only)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--board", help="the board URL to report to")
+    g.add_argument("--off", action="store_true", help="turn reporting off")
+    p.set_defaults(fn=cmd_report)
 
     p = sub.add_parser("tombstone", parents=[fmt_common],
                        help="permanently retire an ARCHIVED project — purges its "
