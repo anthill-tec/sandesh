@@ -2,11 +2,11 @@
 
 **Type:** feature
 **Priority:** High (the setting CR-SAN-057 reads; asked for by Model B #1885 and Crucible #1888)
-**Depends on:** CR-SAN-022, CR-SAN-024
+**Depends on:** CR-SAN-022, CR-SAN-024, CR-SAN-061 (a first-use store must not replay migrations)
 **Labels:** schema, migration, cli, mcp, reporting
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2
-**Status:** Pre-review: due — its gap analysis needed a user ruling (`report` joins the lifecycle
+**Status:** Pre-review: ran — its gap analysis needed a user ruling (`report` joins the lifecycle
 verbs: an explicit project, no `$SANDESH_PROJECT` fallback)
 
 **Author:** Antony John
@@ -39,13 +39,17 @@ reports nothing: the reporting is CR-SAN-057.
 - `set_report_board(con, project_id, by, board)`:
   - `by` must be the project's own Mainline (`Mainline - <project_id>`), as for `archive`;
   - the project must exist and be `active`;
-  - `board` must be an absolute `http` or `https` URL with a host; anything else is refused with an
-    error naming the requirement, and the setting is unchanged;
-  - returns `already` when the stored value equals `board`, else stores it and returns `set`.
+    - `board` must be an absolute `http` or `https` URL (the scheme in any case) with a host, and
+        may carry a port and a path. It is refused when it has a query, a fragment, user info, or
+        leading or trailing whitespace, since CR-SAN-057 appends `/api/v2/messages` to it. A refusal
+        names the requirement and leaves the setting unchanged. The URL is stored as given;
+    - returns `already` when the stored value equals `board`, else stores it and returns `set`.
 - `clear_report_board(con, project_id, by)`: the same `by` and project guards; returns `absent`
-  when nothing is stored, else clears it and returns `cleared`.
-- `report_board(con, project_id)`: the stored URL or `None`, for any caller; an unknown project is
-  refused as other read verbs refuse it.
+    when nothing is stored, else clears it and returns `cleared`.
+- An unknown project is refused by set and clear with the `_require_active_project` error, and by
+    the read with `require_known_project`'s error, which names the known projects.
+- `report_board(con, project_id)`: the stored URL or `None`, for any caller, whatever the
+    project's state; an archived or tombstoned project's stored board is still read back.
 
 ### §S3 — CLI: `sandesh report`
 
@@ -54,17 +58,28 @@ reports nothing: the reporting is CR-SAN-057.
 - `sandesh report --project P --by "Mainline - P" --board <url>` sets; `--off` clears; `--board`
   and `--off` are mutually exclusive.
 - `sandesh report --project P`, with neither, reads back: any caller, no `--by`.
+- Argument combinations, each refused as a usage error (exit 2):
+  - `--board` with `--off`;
+  - `--board` or `--off` without `--by`;
+  - `--by` without `--board` or `--off`;
+  - no `--project`, even when `$SANDESH_PROJECT` is set.
 - Machine mode (`--format toon|json`) returns the AXI envelope `verb: report` with `project`,
   `board` (the URL, or `null` when off) and, after a write, `result: set|already|cleared|absent`.
-  An idempotent write (`already`, `absent`) exits 0. Refusals are `ok:false` envelopes with `error`
-  and `help[]`, as the other lifecycle verbs are.
+  An idempotent write (`already`, `absent`) exits 0. A usage error is an `ok:false` envelope with
+  `error` and `help[]`, exit 2; a library refusal is an `ok:false` envelope with `error` and
+  `help[]`, as the other lifecycle verbs give.
 - Human mode prints one line naming the project and its board, or that reporting is off.
 
 ### §S4 — MCP: `sandesh_report`
 
 - A `sandesh_report` tool with `project_id` (required, no `$SANDESH_PROJECT` fallback), `by`
   (optional for a read), `board` (optional) and `off` (optional), calling the same library
-  functions; errors map as the other mutating tools map them. The server lists 13 tools.
+  functions. The server lists 13 tools.
+- It returns the same fields as the CLI envelope, as a structured result: `project`, `board` (the
+  URL or `null`) and, after a write, `result`.
+- The CLI's argument combinations are refused with a `ToolError`: `board` with `off`, a write
+  without `by`, and `by` with neither `board` nor `off`. Library refusals map to a `ToolError` as
+  the other mutating tools map them.
 
 ### §S5 — docs
 
@@ -81,28 +96,34 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
   - a store at `0005` with an active project, an archived project and a cross-project grant
     migrates to `0006`; every project row reads `report_board IS NULL`, and its state, timestamps
     and grant columns are unchanged;
-  - applying the migrations to a fresh store (which already has the column) succeeds and leaves
-    its `project` rows unchanged;
+  - a first-use store (created by `connect()`, never migrated) with a board and a cross-project
+    grant both set keeps both through `migrate.apply()` (with CR-SAN-061 in place);
   - rolling back `0006` removes the column and keeps every row and its other columns;
   - a fresh store's `project` table and a migrated store's have the same columns, and
     `dump_schema()` on a fully migrated store equals the committed `current-schema.json`.
 - [ ] **AC2** — library: `set_report_board(con, "Demo", "Mainline - Demo", "http://localhost:3849")`
   returns `set` and `report_board(con, "Demo")` returns that URL; the same call again returns
   `already`; `clear_report_board` returns `cleared`, then `absent`; `report_board` then returns
-  `None`.
+  `None`. `HTTPS://board.example:8443/crucible` and a URL with a trailing `/` are accepted and
+  stored as given. After the project is archived, `report_board` still returns its stored URL.
 - [ ] **AC3** — library refusals, each leaving the stored value unchanged:
   - `by` = `Track 1 - Demo`, or `Mainline - Other` → refused, naming `Mainline - Demo`;
   - an archived or tombstoned project → refused;
-  - `board` = `localhost:3849`, `ftp://host/x`, `http://`, or `""` → refused, naming the `http(s)`
-    requirement.
+  - an unknown project → refused by set and clear; `report_board` refuses it with an error naming
+    the known projects;
+  - `board` = `localhost:3849`, `ftp://host/x`, `http://`, `""`, `http://h/?x=1`, `http://h/#f`,
+    `http://u@h/`, or `" http://h"` → refused, naming the requirement.
 - [ ] **AC4** — CLI integration (real subprocess): `--format toon` set, read-back, idempotent set,
   `--off` and idempotent `--off` each exit 0 with the envelope of §S3 (`board` and `result` as
-  above); `--board` with `--off` is a usage error; `report` with no `--project` is a usage error
-  even when `$SANDESH_PROJECT` is set; a refused `by` exits non-zero with an `ok:false` envelope
-  whose `error` names `Mainline - Demo`. Human mode prints the board, then "off".
-- [ ] **AC5** — MCP integration: `sandesh_report` sets, reads and clears the board through the
-  production server's tool, and a refused `by` returns the mapped error; its `project_id` is
-  required; the server lists 13 tools, including `sandesh_report`.
+  above). Under `--format toon`, each §S3 argument combination (including a missing `--project`
+  with `$SANDESH_PROJECT` set) exits 2 with an `ok:false` envelope carrying `error` and `help[]`.
+  A refused `by` exits non-zero with an `ok:false` envelope whose `error` names
+  `Mainline - Demo`. Human mode prints the board, then "off".
+- [ ] **AC5** — MCP integration, through the production server's tool: a read returns `board` as
+  the URL, then `null` once cleared; each write returns `result` (`set`, `already`, `cleared`,
+  `absent`); `board` with `off`, a write without `by`, and `by` alone each raise a `ToolError`; a
+  refused `by` returns the mapped error; `project_id` is required; the server lists 13 tools,
+  including `sandesh_report`.
 - [ ] **AC6** — docs pins: `docs/USER_GUIDE.md` mentions `sandesh report`, that reporting is off by
   default, and that the body is never reported; `CLAUDE.md` lists migration `0006`; the MCP
   server's `instructions` and `sandesh://usage` name `sandesh_report`. Full Python gate green.
@@ -112,8 +133,11 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
 - `tests/test_fts_index.py`: its `_rollback` helper rolls back until `0005-message-fts` is pending,
   as `tests/test_migration_0004.py` already does for `0004`, instead of one `rollback()` that
   assumes `0005` is the newest migration. Every assertion is kept.
-- `tests/test_mcp_lifecycle_tools.py` and `tests/test_mcp_prompts.py`: the exact tool count rises
-  from 12 to 13, and the expected name set gains `sandesh_report`.
+- The six files that pin exactly 12 MCP tools: `tests/test_mcp_lifecycle_tools.py`,
+  `tests/test_mcp_prompts.py`, `tests/test_mcp_search_surface.py`,
+  `tests/test_mcp_thread_requester.py`, `tests/test_init_check.py` and
+  `tests/test_init_command.py`. The exact count rises from 12 to 13, and every expected name set
+  gains `sandesh_report`.
 
 ## Estimated size
 
