@@ -139,7 +139,10 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
 
 - `tests/test_fts_index.py`: its `_rollback` helper rolls back until `0005-message-fts` is pending,
   as `tests/test_migration_0004.py` already does for `0004`, instead of one `rollback()` that
-  assumes `0005` is the newest migration. Every assertion is kept.
+  assumes `0005` is the newest migration. Its two "exactly 5 migrations applied" assertions
+  (around lines 316 and 611) become "every packaged migration applied" (the count of
+  `migrate.migrations_dir()`'s forward migrations), keeping their five `assertIn` checks. Every
+  other assertion is kept.
 - The six files that pin exactly 12 MCP tools: `tests/test_mcp_lifecycle_tools.py`,
   `tests/test_mcp_prompts.py`, `tests/test_mcp_search_surface.py`,
   `tests/test_mcp_thread_requester.py`, `tests/test_init_check.py` and
