@@ -206,6 +206,7 @@ _VERB_ARGV = {
     "migrate": (lambda mid, rid: (["migrate", "--status"], None), None),
     "consolidate": (lambda mid, rid: (["consolidate"], None), None),
     "reindex": (lambda mid, rid: (["reindex"], None), None),
+    "report": (lambda mid, rid: (["report", "--project", "Demo"], None), None),
 }
 
 
