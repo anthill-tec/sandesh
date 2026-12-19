@@ -8,9 +8,9 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D1, D3, D4
 and "The agreed contract" (the source of truth for the record's shape)
 
-**Status:** Pre-review: due — it posts to another project's API (Crucible's
+**Status:** Pre-review: ran — it posts to another project's API (Crucible's
 `/api/v2/messages`), and its gap analysis needed user rulings (one 1 s deadline; direct
-connection). Scores 5.
+connection); findings P1–P10 folded in. Scores 5.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
@@ -35,8 +35,16 @@ agreed the endpoint on #1891.
 - CR-SAN-061's standing rule holds: `0007` changes the compared shape (a new table), and the
   creation path seeds the row as `0007` does. The migration generates the UUID in SQL (a v4 UUID
   built from `randomblob()`, version and variant bits set), so the standard-library placement
-  replay runs it unchanged; the creation path may use `uuid.uuid4()`. The table holds one row
-  (`CHECK` on a fixed key).
+  replay runs it unchanged; the creation path may use `uuid.uuid4()`.
+- `_SCHEMA` and `0007` declare exactly
+  `CREATE TABLE store (id INTEGER PRIMARY KEY CHECK (id = 1), store_id TEXT NOT NULL)`, so
+  placement compares equal shapes. `_create_if_empty` inserts the row inside the same
+  transaction as the schema, so `connect()` and `build_store()` both get it and no concurrent
+  creator sees the table without its row.
+- The id is the canonical lowercase 36-character form (`str(uuid.uuid4())`); the SQL wraps
+  `hex()` in `lower()`, sets the version nibble to `4` and takes the variant character from
+  `89ab`.
+- `sandesh/schema/current-schema.json` is regenerated with `dump_schema()` (it gains `store`).
 
 ### §S2 — the record
 
@@ -59,9 +67,13 @@ Built from the committed message, exactly in the contract's shape:
 ```
 
 - `inReplyTo` is omitted when `in_reply_to` is null; `kind` is omitted when the message has none.
-- `sentAt` is `message.created_at` (UTC) as ISO-8601 ending in `Z`.
-- `recipients` are the stored `message_recipient` rows, in stored order (after the `all-tracks`
-  expansion), each with its address's project and its role.
+- `sentAt` is `message.created_at` (UTC `datetime('now')`, read back after the commit) with the
+  space replaced by `T` and `Z` appended.
+- `recipients` are in the order `send()` inserted them: To then Cc, as `_expand_recipients`
+  returns them (after the `all-tracks` expansion), each with its address's project and its role.
+  They are taken from the list `send()` holds, or read `ORDER BY rowid`; the table's key would
+  otherwise return them alphabetically.
+- `from.project` and each recipient's `project` come from `_address_project()`.
 - The record never contains the body, the body's path, or any text derived from the body.
 
 ### §S3 — delivery: after commit, one POST per board, 1 s, no retry
@@ -70,8 +82,14 @@ Built from the committed message, exactly in the contract's shape:
   `sandesh_db.send()` calls it after `con.commit()`, so `reply()` and every surface (CLI, MCP, Pi
   through the CLI) report. `sandesh_db` itself gains no HTTP code.
 - The boards concerned are the distinct `report_board` values among the sender's project and every
-  recipient's project. A project with no board contributes none; when none has one, no request is
-  made.
+  recipient's project, de-duplicated after normalisation (trailing `/` dropped, scheme and host
+  lower-cased), so `http://h:1` and `http://h:1/` are one board. A project with no board
+  contributes none.
+- The reporter reads the boards first; when there are none it reads nothing else and makes no
+  request. The record is built in the calling thread, from `con`; the threads receive only the
+  bytes and a URL (a `sqlite3` connection refuses use from another thread).
+- Each post closes its response and connection on every path (`with` / `finally`), and the thread
+  body catches every exception, so neither a `ResourceWarning` nor `threading.excepthook` prints.
 - Each board gets one `POST <board>/api/v2/messages` (a trailing `/` on the board URL is dropped),
   `Content-Type: application/json`, UTF-8. The posts run in daemon threads, one per board, and
   `send()` waits for them **at most 1 second in total**, name lookup included (owner ruling,
@@ -82,9 +100,10 @@ Built from the committed message, exactly in the contract's shape:
 - The board URL was validated when it was stored (CR-SAN-056 refuses whitespace and control
   characters anywhere in it); `report.py` still swallows a URL it cannot use.
 - The answer is not read beyond its arrival. Every failure is swallowed: a refused or unreachable
-  host, a timeout, any HTTP status (404 from a pre-1.1.0 board, 400, 5xx), a malformed URL, or an
-  error building the record. Nothing is printed on stdout or stderr, so the CLI's envelopes are
-  unchanged.
+  host, a timeout, any HTTP status (404 from a pre-1.1.0 board, 400, 5xx), a malformed URL, an
+  error building the record, or any `sqlite3.Error` while finding the boards or the store id (a
+  store without its `store` row, a test fixture on an older schema). Nothing is printed on stdout
+  or stderr, so the CLI's envelopes are unchanged.
 - `send()` returns the same message id, and the message is stored, whatever the report's outcome.
 
 ### §S4 — docs
@@ -99,29 +118,37 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
 board is a local stub HTTP server on `127.0.0.1` that records each request.
 
 - [ ] **AC1** — store identity: a migrated `0006` store gains a `store` row whose `store_id` is a
-  valid UUID; a fresh store has one too; the id is the same across two connections and across
-  process restarts; the rollback removes the table.
+  valid UUID; a fresh store has one too; for both, `str(uuid.UUID(s)) == s` and
+  `uuid.UUID(s).version == 4`; the id is the same across two connections and across process
+  restarts; a fresh store created by two processes at once has exactly one row; the rollback
+  removes the table.
 - [ ] **AC2** — the record: with project `Demo` reporting to stub A, a `send` from `Mainline - Demo`
   to `Track 1 - Demo` (To) and `Track 2 - Demo` (Cc), kind `request`, subject `S`, body `SECRET-BODY`,
   makes exactly one `POST /api/v2/messages` to A whose JSON is the §S2 shape: `version` 1, `store` =
   the store id, `id` = the returned id, no `inReplyTo`, `sentAt` matching
-  `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$` and equal to the stored `created_at`, `kind` `request`,
-  `subject` `S`, `from` and both recipients with projects and roles in order. The raw request body
-  does not contain `SECRET-BODY` or the body's file path.
+  `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$` and equal to the stored `created_at` after the §S2
+  conversion, `kind` `request`, `subject` `S`, `from` and both recipients with projects and roles
+  in order. The raw request body does not contain `SECRET-BODY` or the body's file path. A send To
+  `Track 2 - Demo` and Cc `Track 1 - Demo` reports `Track 2` first. A subject `Ünïcode — ✓`
+  round-trips through the decoded JSON.
 - [ ] **AC3** — `reply()` to that message reports `inReplyTo` = the parent id and `kind` `reply`; a
   `send` with no kind has no `kind` key; an `all-tracks` send reports the expanded recipients.
 - [ ] **AC4** — boards: reporting off for every party → no request at all. Cross-project (granted):
   sender's project on stub A, recipient's on stub B → one POST to each with the same record; both
   projects on A → exactly one POST to A. A board URL with a trailing `/` posts to
-  `/api/v2/messages`, not `//api/…`. With `http_proxy` and `HTTP_PROXY` set to an unreachable
-  proxy in the environment, the stub still receives the POST.
+  `/api/v2/messages`, not `//api/…`. Project A on `http://127.0.0.1:P` and project B on
+  `http://127.0.0.1:P/` → exactly one POST. With `http_proxy` and `HTTP_PROXY` set to an
+  unreachable proxy in the environment, the stub still receives the POST.
 - [ ] **AC5** — best effort, each with the message stored and the same id returned:
   - a stub answering 404, 400 or 500 → `send` succeeds;
   - a board on a closed localhost port → `send` succeeds;
-  - a stub that holds the request for 3 s → `send` returns in under 2 s; two such stubs (two
-    boards) → `send` still returns in under 2 s (one deadline, not one per board);
-  - with the CLI in `--format toon`, each of these leaves stdout a single valid envelope and stderr
-    empty.
+  - three stubs (three boards) that each hold the request for 3 s → the in-process
+    `sandesh_db.send()` returns in under 2 s, measured with `time.monotonic()` around the call
+    (posting in turn, or a deadline per board, takes at least 3 s);
+  - a store whose `store` row is deleted, with a board set → `send` succeeds and no request is
+    made;
+  - with the CLI in `--format toon` and `PYTHONWARNINGS=default` in its env, each of these leaves
+    stdout a single valid envelope and stderr empty.
 - [ ] **AC6** — wiring (real processes): `sandesh --format toon send …` and `sandesh --format toon
   reply …` run as subprocesses each reach the stub with the §S2 record; the MCP server's
   `sandesh_send` tool (production server, as in `test_mcp_e2e.py`) reaches it too.
@@ -152,5 +179,6 @@ Medium — a migration pair, ~90 lines in a new `sandesh/report.py`, a few lines
 
 ## Non-goals
 
+- Messages imported from a legacy store (`import_legacy_store`) are not reported.
 - A spool, retry or backlog (DN D1); reporting any event but a sent message; reading the board's
   answer beyond its arrival; authentication (the board has none today).
