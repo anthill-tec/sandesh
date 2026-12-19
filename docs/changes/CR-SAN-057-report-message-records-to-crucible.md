@@ -8,6 +8,10 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D1, D3, D4
 and "The agreed contract" (the source of truth for the record's shape)
 
+**Status:** Pre-review: due — it posts to another project's API (Crucible's
+`/api/v2/messages`), and its gap analysis needed user rulings (one 1 s deadline; direct
+connection). Scores 5.
+
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
 
