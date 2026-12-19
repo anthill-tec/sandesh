@@ -6,7 +6,9 @@ is not listening at all, or holds the request far past the deadline — and even
 has lost its ``store`` row, the message is stored and ``send()`` returns its id:
 
 * in process, through ``sandesh.sandesh_db.send()``: each failure leaves the message stored and
-  the id returned; three boards that each hold their request for 3 s cost the caller under 2 s
+  the id returned, and no ``sandesh-report`` thread lets an exception reach
+  ``threading.excepthook``; a failure while starting a post (``Thread.start`` raising) still
+  leaves the send intact; three boards that each hold their request for 3 s cost the caller under 2 s
   in total (one shared 1 s deadline, not one per board, and the posts run concurrently); a store
   without its ``store`` row makes no request at all; a board answering 500 leaves no
   ``ResourceWarning`` behind once the post's thread has finished and the garbage is collected;
@@ -123,6 +125,28 @@ class _BestEffortBase(TempStore, unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 class FailedBoardStillSendsTest(_BestEffortBase):
+    """Each failure leaves the send intact, and the posting thread swallows it: a thread's
+    exception never reaches ``send()``, so ``threading.excepthook`` is spied on and every
+    ``sandesh-report`` thread is joined (bounded) before the hook is asserted silent."""
+
+    def setUp(self):
+        super().setUp()
+        self._thread_exceptions = []
+        hook = unittest.mock.patch.object(
+            threading, "excepthook",
+            lambda args: self._thread_exceptions.append(
+                (getattr(args.thread, "name", None), repr(args.exc_value))))
+        hook.start()
+        self.addCleanup(hook.stop)
+
+    def _assert_report_threads_swallowed_everything(self, timeout=5.0):
+        """Join every ``sandesh-report`` thread (bounded); no thread exception was raised."""
+        deadline = time.monotonic() + timeout
+        for t in [t for t in threading.enumerate() if t.name == "sandesh-report"]:
+            t.join(max(0.0, deadline - time.monotonic()))
+            self.assertFalse(t.is_alive(), "a report thread never finished")
+        self.assertEqual(self._thread_exceptions, [],
+                         "a report thread let its exception escape to threading.excepthook")
 
     def _send_to_failing_board(self, status):
         stub = start_board_stub(self, status=status)
@@ -134,6 +158,7 @@ class FailedBoardStillSendsTest(_BestEffortBase):
 
         self._assert_stored(mid, subject)
         self._assert_one_post(stub)
+        self._assert_report_threads_swallowed_everything()
 
     def test_a_board_answering_404_still_stores_the_message_and_returns_its_id(self):
         self._send_to_failing_board(404)
@@ -151,6 +176,7 @@ class FailedBoardStillSendsTest(_BestEffortBase):
                      subject="board refuses", kind="request", project=ALPHA)
 
         self._assert_stored(mid, "board refuses")
+        self._assert_report_threads_swallowed_everything()
 
     def test_a_second_send_after_a_failed_report_gets_the_next_id(self):
         stub = start_board_stub(self, status=500)
@@ -164,6 +190,26 @@ class FailedBoardStillSendsTest(_BestEffortBase):
         self.assertEqual(second, first + 1)
         self.assertEqual(self._message_ids(), [first, second])
         self.assertEqual(len(stub.wait_for(2)), 2)
+        self._assert_report_threads_swallowed_everything()
+
+
+# --------------------------------------------------------------------------- #
+# §S3 — in process: a failure while starting the posts never fails the send
+# --------------------------------------------------------------------------- #
+
+class PostingFailureStillSendsTest(_BestEffortBase):
+
+    def test_a_failure_while_starting_a_post_still_stores_the_message_and_returns_its_id(self):
+        stub = start_board_stub(self)
+        self._set_board(ALPHA, stub.url)
+
+        with unittest.mock.patch.object(threading.Thread, "start",
+                                        side_effect=ValueError("cannot start")) as start:
+            mid = s.send(self.con, self.stores[ALPHA], ML[ALPHA], to=[T1[ALPHA]],
+                         subject="posting fails", kind="request", project=ALPHA)
+
+        self.assertTrue(start.called, "the report must have tried to start its post")
+        self._assert_stored(mid, "posting fails")
 
 
 # --------------------------------------------------------------------------- #

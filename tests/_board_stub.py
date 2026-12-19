@@ -3,7 +3,9 @@
 A threaded HTTP server on ``127.0.0.1`` at an ephemeral port. Each request is recorded
 (method, path, headers, raw body bytes) the moment it arrives, before the stub answers.
 The answer's status is configurable (default 201 for a POST, 200 otherwise), and the stub
-can hold each request for a while before answering (a slow or hung board).
+can hold each request for a while before answering (a slow or hung board). An optional
+``on_request`` callback is run with each recorded request in the server's handler thread,
+after it is recorded and before the stub answers (it may be set on the stub after start).
 
 Use ``start_board_stub(self, ...)`` from a ``unittest.TestCase``: it starts the stub and
 registers its shutdown with ``addCleanup``, so the server and its thread are stopped and
@@ -54,9 +56,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         stub = server.stub
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
-        stub._record(RecordedRequest(
+        request = RecordedRequest(
             method=self.command, path=self.path,
-            headers=dict(self.headers.items()), body=body))
+            headers=dict(self.headers.items()), body=body)
+        stub._record(request)
+        if stub.on_request is not None:
+            stub.on_request(request)             # before the answer; the caller records outcomes
         if stub.hold:
             stub._release.wait(stub.hold)       # released early when the stub stops
         status = stub.status if stub.status is not None else (
@@ -81,11 +86,13 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 class BoardStub:
     """A recording stub board. ``status``: the answer's status (None → 201/200);
-    ``hold``: seconds each request is held before the answer (0 → none)."""
+    ``hold``: seconds each request is held before the answer (0 → none);
+    ``on_request``: called with each ``RecordedRequest`` before the answer (None → none)."""
 
-    def __init__(self, status=None, hold=0.0):
+    def __init__(self, status=None, hold=0.0, on_request=None):
         self.status = status
         self.hold = hold
+        self.on_request = on_request
         self._lock = threading.Lock()
         self._requests = []
         self._release = threading.Event()
@@ -132,8 +139,8 @@ class BoardStub:
             time.sleep(0.02)
 
 
-def start_board_stub(testcase, status=None, hold=0.0):
+def start_board_stub(testcase, status=None, hold=0.0, on_request=None):
     """Start a ``BoardStub`` for ``testcase`` and register its shutdown via ``addCleanup``."""
-    stub = BoardStub(status=status, hold=hold).start()
+    stub = BoardStub(status=status, hold=hold, on_request=on_request).start()
     testcase.addCleanup(stub.stop)
     return stub

@@ -24,6 +24,8 @@ import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049):
 import http.client
 import json
 import re
+import sqlite3
+import threading
 import unittest
 
 from sandesh import sandesh_db as s  # noqa: E402
@@ -269,6 +271,50 @@ class ReportedRecordVariantsTest(_ReportRecordBase):
         self.assertNotIn(s.BROADCAST.encode("utf-8"), got.body)
         self.assertEqual(record["id"], mid)
         self.assertEqual(record["kind"], "notice")
+
+
+# --------------------------------------------------------------------------- #
+# §S3 — the record is reported only after send()'s commit
+# --------------------------------------------------------------------------- #
+
+class ReportedAfterCommitTest(_ReportRecordBase):
+    """§S3: the report follows the commit — when the board receives the record, a second
+    connection to the store already sees the message row it names.
+
+    The check runs in the stub's handler thread, before the stub answers (so while ``send()``
+    still waits on its post). A reporter run before ``con.commit()`` would leave the row
+    uncommitted, and a WAL reader on another connection would not see it."""
+
+    def setUp(self):
+        super().setUp()
+        self._db_uri = "file:" + os.path.abspath(s.db_path()) + "?mode=ro"
+        self._seen = []          # (record id, the row a second connection read, or an error)
+        self._checked = threading.Event()
+        self.board.on_request = self._read_the_row_from_a_second_connection
+
+    def _read_the_row_from_a_second_connection(self, request):
+        try:
+            mid = json.loads(request.body.decode("utf-8"))["id"]
+            other = sqlite3.connect(self._db_uri, uri=True, timeout=2)
+            try:
+                row = other.execute("SELECT id, subject FROM message WHERE id=?",
+                                    (mid,)).fetchone()
+            finally:
+                other.close()
+            self._seen.append((mid, None if row is None else tuple(row)))
+        except Exception as e:  # noqa: BLE001 — recorded and asserted in the test thread
+            self._seen.append((None, repr(e)))
+        finally:
+            self._checked.set()
+
+    def test_the_posted_message_is_already_committed_when_the_board_receives_it(self):
+        mid = s.send(self.con, self.store, MAINLINE, to=[TRACK1], subject="committed?",
+                     kind="request", project=PROJECT)
+        (got,) = self._posts(1)
+        self.assertEqual(self._record(got)["id"], mid)
+        self.assertTrue(self._checked.wait(5), "the stub never ran its check")
+        self.assertEqual(self._seen, [(mid, (mid, "committed?"))],
+                         "the board received the record before its message was committed")
 
 
 if __name__ == "__main__":
