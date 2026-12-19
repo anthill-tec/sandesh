@@ -2,7 +2,8 @@
 
 Covers AC1–AC5 (in-process MCP harness; no stdio E2E — that is AC6/C2):
 
-  AC1 — tool count + names: exactly 12 tools, sandesh_search present,
+  AC1 — tool count + names: exactly 13 tools (sandesh_report joined in
+         CR-SAN-056), sandesh_search present,
          readOnlyHint=True on sandesh_search, no forbidden names.
   AC2 — filtered inbox via MCP: sandesh_inbox gains sender_project (and other
          filter params); filtered call returns only matching rows; unfiltered
@@ -227,7 +228,7 @@ class _McpSearchBase(unittest.IsolatedAsyncioTestCase):
 # ===========================================================================
 
 class Ac1ToolInventoryTest(_McpSearchBase):
-    """AC1: list_tools() returns exactly 12 tools; sandesh_search is present with
+    """AC1: list_tools() returns exactly 13 tools; sandesh_search is present with
     readOnlyHint=True; no tool name contains 'reindex', 'tombstone', 'grant',
     'revoke', or 'admin'.
 
@@ -236,16 +237,17 @@ class Ac1ToolInventoryTest(_McpSearchBase):
     below to pin the new expected count of 12.
     """
 
-    async def test_ac1_list_tools_returns_exactly_twelve_tools(self):
-        """AC1: list_tools() must return exactly 12 tools (11 existing + sandesh_search).
+    async def test_ac1_list_tools_returns_exactly_thirteen_tools(self):
+        """AC1: list_tools() must return exactly 13 tools (11 existing + sandesh_search
+        + sandesh_report from CR-SAN-056).
 
         RED: currently returns 11 — sandesh_search is not yet added.
         """
         tools = await mcp_server.mcp.list_tools()
         names = sorted(t.name for t in tools)
         self.assertEqual(
-            len(tools), 12,
-            f"Expected exactly 12 tools, got {len(tools)}: {names}",
+            len(tools), 13,
+            f"Expected exactly 13 tools, got {len(tools)}: {names}",
         )
 
     async def test_ac1_sandesh_search_present_in_tool_list(self):
@@ -318,7 +320,8 @@ class Ac1ToolInventoryTest(_McpSearchBase):
         """AC1 regression pin: all 11 tools from CR-SAN-025 must still be present.
 
         This replaces the 'exactly 11' assertion in test_mcp_lifecycle_tools.py with
-        a membership check (the exact count is now 12, not 11).
+        a membership check (the exact count is now 13). The set also names
+        sandesh_report (CR-SAN-056).
         """
         tools = await mcp_server.mcp.list_tools()
         names = {t.name for t in tools}
@@ -334,6 +337,7 @@ class Ac1ToolInventoryTest(_McpSearchBase):
             "sandesh_reply",
             "sandesh_archive",
             "sandesh_unarchive",
+            "sandesh_report",
         }
         missing = sorted(expected_11 - names)
         self.assertEqual(

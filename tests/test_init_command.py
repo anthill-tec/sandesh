@@ -520,7 +520,8 @@ class AC5WithoutMigrateOnBehindStoreTest(_TempDataHome):
 
 class AC6NoMcpSurfaceTest(unittest.TestCase):
     """AC6: mcp_server.py must not expose any tool named/containing
-    'init', 'admin', or 'migrate'; tool count stays exactly 12.
+    'init', 'admin', or 'migrate'; tool count is exactly 13 (sandesh_report
+    since CR-SAN-056).
 
     This test is STATIC — it reads mcp_server.py source to find
     @mcp.tool-decorated functions without starting the server.
@@ -564,13 +565,13 @@ class AC6NoMcpSurfaceTest(unittest.TestCase):
             i += 1
         return names
 
-    def test_ac6_tool_count_is_exactly_12(self):
-        """The MCP server exposes exactly 12 tools (no new ones added for init)."""
+    def test_ac6_tool_count_is_exactly_13(self):
+        """The MCP server exposes exactly 13 tools (no new ones added for init)."""
         names = self._get_tool_function_names()
         self.assertEqual(
             len(names),
-            12,
-            f"Expected exactly 12 @mcp.tool functions in mcp_server.py, "
+            13,
+            f"Expected exactly 13 @mcp.tool functions in mcp_server.py, "
             f"got {len(names)}: {sorted(names)}",
         )
 
@@ -607,8 +608,8 @@ class AC6NoMcpSurfaceTest(unittest.TestCase):
             f"Migration is CLI-only.",
         )
 
-    def test_ac6_expected_12_tool_names_are_present(self):
-        """The exact set of expected 12 tools is present (regression guard)."""
+    def test_ac6_expected_13_tool_names_are_present(self):
+        """The exact set of expected 13 tools is present (regression guard)."""
         names = set(self._get_tool_function_names())
         expected = {
             "sandesh_setup",
@@ -623,6 +624,7 @@ class AC6NoMcpSurfaceTest(unittest.TestCase):
             "sandesh_reply",
             "sandesh_archive",
             "sandesh_unarchive",
+            "sandesh_report",
         }
         missing = expected - names
         extra = names - expected
