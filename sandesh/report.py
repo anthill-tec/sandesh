@@ -43,7 +43,12 @@ def report_sent(con, message_id, recipients, project_of):
         return
     if not boards:
         return
-    _post_all(boards, record)
+    try:
+        _post_all(boards, record)
+    except Exception:                       # noqa: BLE001 — §S3: starting/joining a post
+        # A failure here comes after send()'s commit and must not reach it. Only Exception is
+        # caught: a KeyboardInterrupt/SystemExit still interrupts (the message is committed).
+        return
 
 
 def _prepare(con, message_id, recipients, project_of):
