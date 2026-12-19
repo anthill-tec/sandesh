@@ -22,10 +22,11 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 ### §S1 — the `sandesh_report` tool (bun)
 
 - Registered with `pi.registerTool`, bringing the extension to 17 tools.
-- Parameters (TypeBox): `project_id` (optional, the standing `--project` fallback), `by`
-  (optional), `board` (optional), `off` (optional boolean).
-- argv, per the standing contract in `AGENTS.md`:
-  `["--format","toon", ...projectPrefix(project_id), "report", ...flags]`, where `--by <by>`,
+- Parameters (TypeBox): `project_id` (required), `by` (optional), `board` (optional), `off`
+  (optional boolean).
+- `report` is a lifecycle verb (CR-SAN-056 §S3): like `sandesh_archive`, the tool passes
+  `--project` after the verb and never falls back to `$SANDESH_PROJECT`. argv:
+  `["--format","toon","report","--project",project_id, ...flags]`, where `--by <by>`,
   `--board <board>` and `--off` are each emitted only when given (`off: true`). Both `board` and
   `off` are passed through when both are given; the CLI refuses that, and its envelope is the
   result.
@@ -45,11 +46,14 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 
 - [ ] **AC1** — Pi integration (production `registerExtension`, fake `pi`):
   - `{project_id:"X", by:"Mainline - X", board:"http://localhost:3849"}` →
-    `["--format","toon","--project","X","report","--by","Mainline - X","--board","http://localhost:3849"]`;
-  - `{project_id:"X", by:"Mainline - X", off:true}` → `[…,"report","--by","Mainline - X","--off"]`;
-  - `{project_id:"X"}` → `[…,"--project","X","report"]`, with no `--by`, `--board` or `--off`;
+    `["--format","toon","report","--project","X","--by","Mainline - X","--board","http://localhost:3849"]`;
+  - `{project_id:"X", by:"Mainline - X", off:true}` →
+    `["--format","toon","report","--project","X","--by","Mainline - X","--off"]`;
+  - `{project_id:"X"}` → `["--format","toon","report","--project","X"]`, with no `--by`,
+    `--board` or `--off`;
   - `{project_id:"X", off:false}` emits no `--off`;
-  - with `project_id` omitted and `$SANDESH_PROJECT=Y` → `--project Y`.
+  - with `$SANDESH_PROJECT=Y` set, `{project_id:"X"}` still emits `--project X` once, after the
+    verb, and never `Y`; `project_id` is required by the tool's schema.
 - [ ] **AC2** — result mapping: a zero exit returns stdout untouched; a non-zero exit whose stdout
   is an `ok:false` envelope returns that envelope; a non-zero exit with no envelope throws an error
   naming `report` and the exit code.

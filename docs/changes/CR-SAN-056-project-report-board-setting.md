@@ -6,6 +6,8 @@
 **Labels:** schema, migration, cli, mcp, reporting
 **Wave:** 20 · **Release:** 0.5.0
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2
+**Status:** Pre-review: due — its gap analysis needed a user ruling (`report` joins the lifecycle
+verbs: an explicit project, no `$SANDESH_PROJECT` fallback)
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
@@ -23,8 +25,14 @@ reports nothing: the reporting is CR-SAN-057.
 
 - Migration `0006-project-report-board.sql` (+ `.rollback.sql`) adds a nullable `report_board TEXT`
   column to `project`. `NULL` means reporting is off. Every existing project migrates to `NULL`.
+- The migration uses the house 12-step rebuild, as `0004` does, not `ALTER TABLE … ADD COLUMN`: a
+  fresh store already has the column, so applying `0006` to it must be harmless. The rebuild
+  carries every existing `project` column and row unchanged (state, timestamps, the cross-project
+  grant columns). The rollback rebuilds `project` without the column, again keeping every row.
 - `sandesh_db._SCHEMA` gains the same column, so a fresh store and a migrated store have the same
   `project` table.
+- The committed snapshot `sandesh/schema/current-schema.json` is regenerated with
+  `dump_schema()`.
 
 ### §S2 — library: set, clear and read the board
 
@@ -41,9 +49,11 @@ reports nothing: the reporting is CR-SAN-057.
 
 ### §S3 — CLI: `sandesh report`
 
-- `sandesh --project P report --by "Mainline - P" --board <url>` sets; `--off` clears; `--board`
+- `report` is a lifecycle verb: its `--project` is required on the verb itself, as for `archive`,
+  with no `$SANDESH_PROJECT` fallback (owner ruling, 2026-12-19).
+- `sandesh report --project P --by "Mainline - P" --board <url>` sets; `--off` clears; `--board`
   and `--off` are mutually exclusive.
-- With neither, it reads back: any caller, no `--by`.
+- `sandesh report --project P`, with neither, reads back: any caller, no `--by`.
 - Machine mode (`--format toon|json`) returns the AXI envelope `verb: report` with `project`,
   `board` (the URL, or `null` when off) and, after a write, `result: set|already|cleared|absent`.
   An idempotent write (`already`, `absent`) exits 0. Refusals are `ok:false` envelopes with `error`
@@ -52,23 +62,30 @@ reports nothing: the reporting is CR-SAN-057.
 
 ### §S4 — MCP: `sandesh_report`
 
-- A `sandesh_report` tool with `project_id`, `by` (optional for a read), `board` (optional) and
-  `off` (optional), calling the same library functions; errors map as the other mutating tools map
-  them.
+- A `sandesh_report` tool with `project_id` (required, no `$SANDESH_PROJECT` fallback), `by`
+  (optional for a read), `board` (optional) and `off` (optional), calling the same library
+  functions; errors map as the other mutating tools map them. The server lists 13 tools.
 
 ### §S5 — docs
 
 - `docs/USER_GUIDE.md`: what reporting is, that it is off by default, how a project's Mainline
   turns it on and off, and that a message's body is never reported.
 - `CLAUDE.md`: the `project` table's new column, and the migration list through `0006`.
+- The MCP server's `instructions` and its `sandesh://usage` resource name `sandesh_report`.
 
 ## Acceptance criteria
 
 All criteria run against a temp store (`XDG_DATA_HOME` in the process / subprocess env).
 
-- [ ] **AC1** — migration: a store at `0005` migrates to `0006`, and every existing project row
-  reads `report_board IS NULL`; the rollback returns it to `0005` with the column gone. A fresh
-  store's `project` table and a migrated store's `project` table have the same columns.
+- [ ] **AC1** — migration:
+  - a store at `0005` with an active project, an archived project and a cross-project grant
+    migrates to `0006`; every project row reads `report_board IS NULL`, and its state, timestamps
+    and grant columns are unchanged;
+  - applying the migrations to a fresh store (which already has the column) succeeds and leaves
+    its `project` rows unchanged;
+  - rolling back `0006` removes the column and keeps every row and its other columns;
+  - a fresh store's `project` table and a migrated store's have the same columns, and
+    `dump_schema()` on a fully migrated store equals the committed `current-schema.json`.
 - [ ] **AC2** — library: `set_report_board(con, "Demo", "Mainline - Demo", "http://localhost:3849")`
   returns `set` and `report_board(con, "Demo")` returns that URL; the same call again returns
   `already`; `clear_report_board` returns `cleared`, then `absent`; `report_board` then returns
@@ -80,13 +97,23 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the process / subproce
     requirement.
 - [ ] **AC4** — CLI integration (real subprocess): `--format toon` set, read-back, idempotent set,
   `--off` and idempotent `--off` each exit 0 with the envelope of §S3 (`board` and `result` as
-  above); `--board` with `--off` is a usage error; a refused `by` exits non-zero with an `ok:false`
-  envelope whose `error` names `Mainline - Demo`. Human mode prints the board, then "off".
+  above); `--board` with `--off` is a usage error; `report` with no `--project` is a usage error
+  even when `$SANDESH_PROJECT` is set; a refused `by` exits non-zero with an `ok:false` envelope
+  whose `error` names `Mainline - Demo`. Human mode prints the board, then "off".
 - [ ] **AC5** — MCP integration: `sandesh_report` sets, reads and clears the board through the
-  production server's tool, and a refused `by` returns the mapped error.
+  production server's tool, and a refused `by` returns the mapped error; its `project_id` is
+  required; the server lists 13 tools, including `sandesh_report`.
 - [ ] **AC6** — docs pins: `docs/USER_GUIDE.md` mentions `sandesh report`, that reporting is off by
-  default, and that the body is never reported; `CLAUDE.md` lists migration `0006`. Full Python gate
-  green.
+  default, and that the body is never reported; `CLAUDE.md` lists migration `0006`; the MCP
+  server's `instructions` and `sandesh://usage` name `sandesh_report`. Full Python gate green.
+
+**Approved existing-test edits:**
+
+- `tests/test_fts_index.py`: its `_rollback` helper rolls back until `0005-message-fts` is pending,
+  as `tests/test_migration_0004.py` already does for `0004`, instead of one `rollback()` that
+  assumes `0005` is the newest migration. Every assertion is kept.
+- `tests/test_mcp_lifecycle_tools.py` and `tests/test_mcp_prompts.py`: the exact tool count rises
+  from 12 to 13, and the expected name set gains `sandesh_report`.
 
 ## Estimated size
 
@@ -97,7 +124,8 @@ Small–medium — a migration pair, ~60 lines across `sandesh_db.py`, `cli.py`,
 
 - A schema migration: the installer auto-migrates the global store on update, and the rollback
   must be exact.
-- If the endpoint contract (DN open point 3) needs a token, a second column follows in CR-SAN-057.
+- A rebuild migration on the shared global store: a missed column would drop data on every
+  machine that upgrades. AC1 pins every existing column through the migration and the rollback.
 
 ## Non-goals
 
