@@ -113,8 +113,9 @@ sandesh/
   (lazy) so the stdlib CLI / messaging-MCP / notify paths never import yoyo/jsonschema. **No part of the
   migration surface is an MCP/Pi tool** (D8) — the dump/diff aids are plain CLI flags an agent shells to.
 - **No `_schema_meta` table** — yoyo's `_yoyo_migration` is the only applied-state record.
-- The **baseline** migration (`0001`) reproduces today's `_SCHEMA`; existing pre-yoyo stores are adopted
-  by recording the baseline as already-applied (see §7) rather than re-running it.
+- The **baseline** migration (`0001`) reproduces today's `_SCHEMA`; an unrecorded store is adopted by
+  being placed by its shape (see §7): the steps up to its match are recorded as applied, never re-run, and
+  the rest applied. A genuine pre-yoyo store places at `0001`. A new store is recorded at creation.
 
 ## 5. CR breakdown (spin from this)
 
@@ -141,10 +142,13 @@ sandesh/
 - **yoyo SQLite specifics (verify real API at CR-017 gap-analysis)** — the `sqlite:///<path>` connection
   form, whether yoyo wraps each step in a transaction (DDL rollback), `read_migrations`/`apply`/`rollback`
   API, and how it records applied steps. Don't assume — read yoyo's docs/source.
-- **Baseline adoption for existing stores** — `0001-baseline` must be recorded as already-applied on
-  stores that predate yoyo (they already have the four tables) so it isn't re-run. Decide the mechanism
-  (yoyo "mark as applied" / `migrate` detects existing tables + empty `_yoyo_migration` → record the
-  baseline). This is the one bit of glue in `migrate.py`.
+- ~~**Baseline adoption for existing stores**~~ — **Resolved by CR-SAN-061:** `_SCHEMA` builds new
+  stores only, and with `[migrate]` installed a new store is recorded at creation (every packaged
+  migration marked applied, none run). An unrecorded store is placed by its shape (its Sandesh tables
+  and columns, virtual tables and indexes, compared against the chain replayed on an in-memory scratch
+  database): the steps up to the match are recorded, the rest applied; a store no single step matches
+  stops with `StoreShapeUnknown`. A genuine pre-yoyo store places at `0001`, so baseline adoption is
+  the general rule's first case. Every migration must change the compared shape. D4 stands.
 - **`--check` strictness** — does drift (live DB ≠ `current-schema.json`) exit non-zero or just warn,
   while *pending migrations* always exit non-zero? (Lean: pending = error, drift = warning.)
 

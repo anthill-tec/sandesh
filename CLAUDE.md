@@ -288,6 +288,19 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
   (`install.sh` runs `sandesh migrate --all`), and the committed
   `sandesh/schema/current-schema.json` snapshot must stay in sync with `migrations/` — the CI
   gate in `publish-pypi.yml` asserts `migrate --dump-schema` equals that snapshot.
+- **A store is recorded at creation, and placed by its shape when unrecorded** (CR-SAN-061).
+  `_SCHEMA` builds new stores only: it runs on an *empty* store (no Sandesh tables), atomically,
+  through the one creation path `connect()`, `migrate.apply()` and `init`'s no-`[migrate]` probe
+  share; an existing store's schema is changed by the migrations alone. With `[migrate]`
+  installed (and `SANDESH_MIGRATIONS_DIR` unset) a new store is recorded at creation — every
+  packaged migration marked applied, none run. An unrecorded store (no `_yoyo_migration` row)
+  is placed by its shape — its Sandesh tables and columns, virtual tables (FTS included) and
+  indexes — against the chain replayed with the standard library on an in-memory scratch DB:
+  steps up to the match are marked, the rest applied. A store no step (or more than one) matches
+  raises `StoreShapeUnknown` and is left untouched. **Standing rule for every migration:** each
+  one changes the compared shape (a constraint- or data-only step is folded into a shape-changing
+  one), and the creation path seeds any rows a migration seeds, so a new store equals a migrated
+  one.
 - **`migrate` no longer accepts `--project`** (CR-SAN-022): the global DB is the single
   migration target, so the subcommand has no per-project routing — `sandesh migrate
   --project X` is a CLI error.
