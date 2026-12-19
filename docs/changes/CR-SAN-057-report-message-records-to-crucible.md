@@ -109,7 +109,8 @@ board is a local stub HTTP server on `127.0.0.1` that records each request.
 - [ ] **AC4** — boards: reporting off for every party → no request at all. Cross-project (granted):
   sender's project on stub A, recipient's on stub B → one POST to each with the same record; both
   projects on A → exactly one POST to A. A board URL with a trailing `/` posts to
-  `/api/v2/messages`, not `//api/…`.
+  `/api/v2/messages`, not `//api/…`. With `http_proxy` and `HTTP_PROXY` set to an unreachable
+  proxy in the environment, the stub still receives the POST.
 - [ ] **AC5** — best effort, each with the message stored and the same id returned:
   - a stub answering 404, 400 or 500 → `send` succeeds;
   - a board on a closed localhost port → `send` succeeds;
