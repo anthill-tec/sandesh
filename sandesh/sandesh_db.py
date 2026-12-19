@@ -1340,21 +1340,22 @@ def _await_notifiers_offline(con, recipients, wait_secs):
     return live
 
 
-def _require_project_mainline(project_id, by):
-    """Authz guard for archive/unarchive (CR-SAN-024 §S3): `by` must validate
-    to ('Mainline', project_id) — format-based, honor-system (the `unregister`
-    house pattern). Raises PermissionError naming the requirement."""
+def _require_project_mainline(project_id, by, op="archive/unarchive"):
+    """Authz guard for archive/unarchive (CR-SAN-024 §S3) and the report-board
+    setting (CR-SAN-056 §S2): `by` must validate to ('Mainline', project_id) —
+    format-based, honor-system (the `unregister` house pattern). Raises
+    PermissionError naming the requirement and the operation `op`."""
     try:
         orch, proj = validate_address(by)
     except ValueError as exc:
         raise PermissionError(
-            f"archive/unarchive of project '{project_id}' requires its own "
+            f"{op} of project '{project_id}' requires its own "
             f"Mainline ('Mainline - {project_id}'); got invalid address "
             f"{by!r}: {exc}") from exc
     if orch != "Mainline" or proj != project_id:
         raise PermissionError(
             f"only the project's own Mainline ('Mainline - {project_id}') may "
-            f"archive/unarchive project '{project_id}'; got {by!r}")
+            f"{op} project '{project_id}'; got {by!r}")
 
 
 def _evict_project_notifiers(con, project_id, *, force, wait_secs, op):
@@ -1481,6 +1482,72 @@ def archive(con, project_id, by, *, force=False, wait_secs=None):
         "UPDATE project SET state='archived', archived_at=datetime('now') "
         "WHERE project_id=?", (project_id,))
     con.commit()
+
+
+def _validate_report_board(board):
+    """CR-SAN-056 §S2: `board` must be an absolute http(s) URL (scheme
+    case-insensitive) with a host, optionally a port and a path — no query, no
+    fragment, no user info, no leading/trailing whitespace (CR-SAN-057 appends
+    `/api/v2/messages` to it). Raises ValueError naming the broken requirement."""
+    if board != board.strip():
+        raise ValueError(
+            "report board must not have leading or trailing whitespace")
+    parts = urllib.parse.urlsplit(board)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError(
+            "report board must be an absolute http or https URL "
+            "(scheme case-insensitive)")
+    if "@" in parts.netloc:
+        raise ValueError("report board must not carry user info")
+    if not parts.hostname:
+        raise ValueError("report board must name a host")
+    try:
+        parts.port  # noqa: B018 — urlsplit validates the port lazily
+    except ValueError as exc:
+        raise ValueError(f"report board has an invalid port: {exc}") from exc
+    if parts.query or "?" in board:
+        raise ValueError("report board must not carry a query")
+    if parts.fragment or "#" in board:
+        raise ValueError("report board must not carry a fragment")
+
+
+def set_report_board(con, project_id, by, board):
+    """Store an active project's report board (CR-SAN-056 §S2; Mainline-only
+    `by`). Returns 'already' when `board` equals the stored value, else stores
+    it as given and returns 'set'. Every refusal leaves the setting unchanged."""
+    _require_active_project(con, project_id)
+    _require_project_mainline(project_id, by, op="set the report board of")
+    _validate_report_board(board)
+    if report_board(con, project_id) == board:
+        return "already"
+    con.execute("UPDATE project SET report_board=? WHERE project_id=?",
+                (board, project_id))
+    con.commit()
+    return "set"
+
+
+def clear_report_board(con, project_id, by):
+    """Clear an active project's report board (CR-SAN-056 §S2; Mainline-only
+    `by`). Returns 'absent' when none is stored, else clears it and returns
+    'cleared'."""
+    _require_active_project(con, project_id)
+    _require_project_mainline(project_id, by, op="clear the report board of")
+    if report_board(con, project_id) is None:
+        return "absent"
+    con.execute("UPDATE project SET report_board=NULL WHERE project_id=?",
+                (project_id,))
+    con.commit()
+    return "cleared"
+
+
+def report_board(con, project_id):
+    """The project's stored report board, or None (CR-SAN-056 §S2) — for any
+    caller, whatever the project's state. An unknown project raises
+    require_known_project's ValueError."""
+    require_known_project(con, project_id)
+    row = con.execute("SELECT report_board FROM project WHERE project_id=?",
+                      (project_id,)).fetchone()
+    return row["report_board"]
 
 
 def unarchive(con, project_id, by):
