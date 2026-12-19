@@ -7,8 +7,9 @@ recorded as applied without running (``mark``), and only the later steps run
 
 Covers (CR-SAN-061 §S1 — "The shape", "Placement", "Behind-detection", "Adoption"):
   AC4  — placement fixtures, each unrecorded and holding the AC1 data:
-         * built from 0.4.3's ``_SCHEMA``: ``apply()`` places it at ``0005``; every
-           row and column value is unchanged;
+         * built from 0.4.3's ``_SCHEMA`` (``0005``'s shape): ``apply()`` places it at
+           ``0005`` and applies every later step (``0006`` on, CR-SAN-056); every row
+           and column value it held is kept;
          * built at ``0004``'s shape, with no FTS index: ``apply()`` places it at
            ``0004`` and applies ``0005``; the index exists and a search finds the
            message; the grant is kept;
@@ -380,8 +381,9 @@ class _PlacementBase(TempStore, unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class UnrecordedStoreAtReleasedSchemaPlacementTest(_PlacementBase):
-    """AC4: an unrecorded store built from 0.4.3's ``_SCHEMA`` is placed at the head
-    step by ``apply()``; nothing runs and nothing changes."""
+    """AC4: an unrecorded store built from 0.4.3's ``_SCHEMA`` (``0005``'s shape) is
+    placed at ``0005-message-fts`` by ``apply()``; ``0001``–``0005`` are marked, every
+    later step (``0006`` on) runs, and every value the store held is kept."""
 
     def setUp(self):
         super().setUp()
@@ -389,21 +391,22 @@ class UnrecordedStoreAtReleasedSchemaPlacementTest(_PlacementBase):
         _write_ac1_data_raw(self.db)
         self.assertEqual(_record(self.db), ([], []), "fixture must be unrecorded")
 
-    def test_apply_places_released_schema_store_at_head_with_mark_only(self):
+    def test_apply_places_released_schema_store_at_0005_and_applies_later_steps(self):
         migrate.apply()
 
-        self.assert_placed_at(_packaged_ids()[-1], "a store at 0.4.3's _SCHEMA")
+        self.assert_placed_at("0005-message-fts", "a store at 0.4.3's _SCHEMA")
         self.assertEqual(migrate.status()[1], [], "no migration may stay pending")
 
-    def test_apply_on_released_schema_store_changes_no_row_or_column_value(self):
+    def test_apply_on_released_schema_store_keeps_every_row_and_column_value(self):
         before = _data(self.db)
+        only = {t: v for t, v in before.items() if t != "<body files>"}
 
         migrate.apply()
 
         self.assert_grant((_T_GRANTED, _ADMIN))
-        self.assertEqual(_data(self.db), before,
+        self.assertEqual(_data(self.db, only=only), before,
                          "apply() on an unrecorded store at 0.4.3's _SCHEMA must "
-                         "change no row and no column value")
+                         "keep every row and column value it held")
 
 
 # ---------------------------------------------------------------------------
