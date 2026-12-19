@@ -8,8 +8,8 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2;
 [AGENTS.md](../../AGENTS.md) "The Pi extension"
 
-**Status:** Pre-review: due — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
-for every tool, with the test edits that needs). Re-scored 2 → 3.
+**Status:** Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
+for every tool, with the test edits that needs); findings P1–P6 folded in. Re-scored 2 → 3.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
@@ -32,15 +32,20 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
   `["--format","toon","report","--project",project_id, ...flags]`, where `--by <by>`,
   `--board <board>` and `--off` are each emitted only when given (`off: true`). Both `board` and
   `off` are passed through when both are given; the CLI refuses that, and its envelope is the
-  result.
+  result. `--by` and `--board` are emitted when the parameter is not `undefined` (an empty string
+  is passed through); the tool validates no combination — the CLI owns every rule.
+- This departs from AGENTS.md's argv contract (`projectPrefix` before the verb, with a
+  `$SANDESH_PROJECT` fallback) exactly as the lifecycle verbs do: no `projectPrefix`.
 - The result mapping is the standing one: an envelope is returned, including an `ok:false` one.
 - The tool `description` is at most 320 characters.
 
 ### §S2 — the CLI version gate
 
-- `MIN_CLI_VERSION` rises to `0.5.0`, the first CLI with `report` (owner ruling, 2026-12-20,
-  kept after the gap analysis showed its cost: every tool refuses a 0.4.x CLI at session start,
-  and the test edits below).
+- `MIN_CLI_VERSION` rises to `0.5.0`, the first CLI with `report` (owner ruling, 2026-12-20).
+- What the gate does (unchanged by this CR): a CLI below the minimum gets one too-old warning at
+  session start, and the wake watcher, `init --check` and the ambient context are not armed; the
+  verb tools stay registered and still run against the old CLI (so `sandesh_report` on 0.4.x
+  returns that CLI's unknown-verb error).
 
 ### §S3 — docs
 
@@ -60,6 +65,10 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
   - `{project_id:"X"}` → `["--format","toon","report","--project","X"]`, with no `--by`,
     `--board` or `--off`;
   - `{project_id:"X", off:false}` emits no `--off`;
+  - `{project_id:"X", by:"Mainline - X"}` → `[…,"report","--project","X","--by","Mainline - X"]`
+    (the CLI's usage error is the result; the tool adds no check);
+  - `{project_id:"X", by:"Mainline - X", board:""}` → `[…,"--by","Mainline - X","--board",""]`;
+  - `{project_id:"X", board:"u", off:true}` emits both `--board u` and `--off`;
   - with `$SANDESH_PROJECT=Y` set, `{project_id:"X"}` still emits `--project X` once, after the
     verb, and never `Y`; `project_id` is required by the tool's schema.
 - [ ] **AC2** — result mapping: a zero exit returns stdout untouched; a non-zero exit whose stdout
@@ -67,8 +76,10 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
   naming `report` and the exit code.
 - [ ] **AC3** — `MIN_CLI_VERSION` is `0.5.0`: a `sandesh 0.4.3` `--version` answer fails the gate,
   `sandesh 0.5.0` passes it.
-- [ ] **AC4** — smoke (real binary, temp `XDG_DATA_HOME`, `skipIf`-guarded as the suite is): the
-  tool sets the board of a freshly set-up project, reads it back, and clears it.
+- [ ] **AC4** — smoke (real binary, temp `XDG_DATA_HOME`): the tool sets the board of a freshly
+  set-up project, reads it back, and clears it. `skipIf`-guarded on the resolved binary answering
+  `report --help` with exit 0 (a CLI without `report` skips this suite and fails no other). VERIFY
+  confirms the suite ran and was not skipped.
 - [ ] **AC5** — the registered tool count is 17; the `sandesh_report` description is at most 320
   characters; the README row exists. Full `bun test` and `tsc --noEmit` green.
 
@@ -84,7 +95,8 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 - **The gate's boundary suites** move to the new minimum: `version_gate.test.ts` (AC3) and
   `version_gate_040.test.ts` (AC11). The exact minimum `0.5.0` arms; `0.4.3` (the newest release
   below it) takes the too-old path; a version above (`0.5.1`, `1.0.0`) arms; every too-old notice
-  names `0.5.0`. Their test names and the describe titles follow. Every non-boundary case is kept.
+  names `0.5.0`. Their test names and the describe titles follow; `version_gate.test.ts` AC3j2
+  (`0.4.3`) reverses from "armed" to "too-old". Every non-boundary case is kept.
 - **Docs pins**: `docs.test.ts`'s "names the raised 0.4.2 minimum CLI version" pins (README and
   the USER_GUIDE Pi section) name `0.5.0`.
 
@@ -92,14 +104,19 @@ Any other existing test that needs an edit is escalated.
 
 ## Estimated size
 
-Small — ~30 lines in `index.ts`; ~10 new tests; a README row; ~40 mechanical edits across 11
+Small — ~30 lines in `index.ts`; ~10 new tests; a README row; ~40 mechanical edits across 13
 existing test files for the raised gate.
 
 ## Risk
 
-- Raising `MIN_CLI_VERSION` makes sandesh-pi 0.5.0 refuse a 0.4.x CLI for every tool, not only
-  `sandesh_report`; the README says to upgrade both together.
+- Raising `MIN_CLI_VERSION`: with a 0.4.x CLI, sandesh-pi 0.5.0 warns at every session start and
+  arms no wake watcher or ambient context, though the tools still run; the README says to upgrade
+  both together.
+- The uvx fallback resolves the latest PyPI `sandesh-relay`, so the PyPI CLI 0.5.0 is published
+  before sandesh-pi 0.5.0 (release order).
 
 ## Non-goals
 
 - Any reporting logic in the extension; any change to the other tools.
+- `package.json` / `server.json` versions: `scripts/release.sh set-version` sets them to 0.5.0 at
+  release.
