@@ -218,8 +218,7 @@ watcher, then unregister.
 
 A project can name the Crucible board it reports to: its message records (who sent
 what to whom, the subject and kind, when) go to that board. The body of a message is
-never reported. Reporting is **off by default** — no board is set. This release only
-stores the setting; the sending itself arrives in a later release (CR-SAN-057).
+never reported. Reporting is **off by default** — no board is set.
 
 Only the project's own Mainline turns it on or off; anyone can read it back:
 
@@ -239,6 +238,19 @@ sandesh report --project P                                                    # 
 - An archived project's board can still be read back.
 - MCP users call `sandesh_report` (`project_id`, plus `by` with `board` or `off` to
   change it).
+
+**What is sent.** After a message is stored, Sandesh sends its record to the board of
+the sender's project and of every recipient's project — one `POST <board>/api/v2/messages`
+per distinct board. Each report carries the record's version, the store id (the store's
+lasting UUID), the message id, the id it replies to (if any), the sent time, the kind (if
+any), the subject, the sender and the recipients, each with its project, and each
+recipient with its role (`to` or `cc`). The body is never sent, nor its path.
+
+**Best effort.** The send waits at most 1 second in total for every board; a report still
+running then is abandoned. The connection is direct — the `http_proxy`/`https_proxy`
+environment settings are ignored. A failed report is silent: it never changes what the send
+returns or prints. There is no retry, so a message sent while its board is down never
+reaches that board's timeline.
 
 ---
 
