@@ -444,8 +444,9 @@ def _store_is_behind(con):
     - empty (no Sandesh tables): not behind — the creation path builds it;
     - unrecorded and non-empty: current when its shape equals `_SCHEMA`'s;
       otherwise behind. A placeable store (`_place_store`, stdlib-only) is
-      behind; an unplaceable one is reported behind too (`connect()` and
-      `apply()` refuse it first with `StoreShapeUnknown`).
+      behind; an unplaceable one is reported behind too, so every caller runs
+      `_refuse_unplaceable_store` first (`connect()`, `sandesh init` without
+      [migrate]; `apply()` refuses it with `StoreShapeUnknown` itself).
     Returns False when migrations_dir() is unreadable."""
     if not _is_recorded(con):
         if not _store_tables(con):
@@ -474,6 +475,16 @@ def _store_is_behind(con):
     return not packaged.issubset(applied)
 
 
+def _refuse_unplaceable_store(con):
+    """Raise `StoreShapeUnknown` (naming the store's path) when the store is
+    unplaceable: unrecorded, holding Sandesh tables, not at `_SCHEMA`'s shape,
+    and at no migration step's shape (`_place_store` is None). Stdlib-only, so
+    it runs with or without [migrate]; it changes nothing."""
+    if (not _is_recorded(con) and _store_tables(con) and not _at_schema_shape(con)
+            and _place_store(con) is None):
+        raise store_shape_unknown(db_path())
+
+
 def connect():
     """Open (creating tables if absent) the global Sandesh DB at db_path(), WAL mode.
 
@@ -486,13 +497,13 @@ def connect():
     created = _create_if_empty(con)
     _ensure_wal(con)
     con.commit()
-    if created:
-        _record_created_store()
-
-    if (not _is_recorded(con) and _store_tables(con) and not _at_schema_shape(con)
-            and _place_store(con) is None):
+    try:
+        if created:
+            _record_created_store()
+        _refuse_unplaceable_store(con)
+    except BaseException:
         con.close()
-        raise store_shape_unknown(db_path())
+        raise
 
     if _store_is_behind(con):
         try:

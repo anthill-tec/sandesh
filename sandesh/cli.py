@@ -769,11 +769,14 @@ def cmd_init(args):
         # [migrate] absent: probe whether the store is schema-behind without
         # importing yoyo. A behind store cannot self-heal → exit with remediation.
         # The one creation path (CR-SAN-061 §S1): _SCHEMA only on an empty store.
+        # An unplaceable store is refused first with StoreShapeUnknown (main()
+        # prints it as one [sandesh] line): installing [migrate] would not heal it.
         sdb.build_store()
         import sqlite3
         probe = sqlite3.connect(sdb.db_path())
         probe.row_factory = sqlite3.Row
         try:
+            sdb._refuse_unplaceable_store(probe)
             behind = sdb._store_is_behind(probe)
         finally:
             probe.close()
