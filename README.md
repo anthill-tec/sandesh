@@ -41,8 +41,8 @@ Semantics: **To wakes / Cc silent** · `all-tracks` **broadcast** (minus sender)
 
 ## Layout
 
-Sandesh is a standard Python package (`sandesh/`) installed via `pyproject.toml`; the two
-console scripts (`sandesh`, `sandesh-mcp`) land on `$PATH`. Runtime data lives under
+Sandesh is a standard Python package (`sandesh/`) installed via `pyproject.toml`; its three
+console scripts (`sandesh`, `sandesh-axi`, `sandesh-mcp`) land on `$PATH`. Runtime data lives under
 the XDG data dir — one global DB for all projects, plus a body folder per project:
 
 ```
@@ -58,10 +58,11 @@ $XDG_DATA_HOME/sandesh/                           (default ~/.local/share/sandes
 commands keep the name `sandesh`; `sandesh` was taken on PyPI). The bare install is the
 stdlib-only CLI + `notify`; the `[mcp]` extra adds the MCP server.
 
-Sandesh is **CLI + a chosen agent surface** (MCP for Claude Code, or the Pi extension). The
-full per-route × per-surface walkthrough — install → `sandesh init` (provision) → manage
-(auto-migrate on update, admin) → uninstall, plus the uninstall matrix — lives in the
-install guide:
+Sandesh is **CLI + a chosen agent surface**: `sandesh-axi`, the agent entry point for any
+harness with a shell (the same CLI, TOON by default, `--format json` allowed, `human` refused —
+use `sandesh` for human text; every hint names `sandesh-axi`), beside `sandesh-mcp` (MCP hosts)
+and sandesh-pi (Pi). The full per-route × per-surface walkthrough — install → `sandesh init`
+→ manage (auto-migrate, admin) → uninstall, plus the uninstall matrix — lives in the guide:
 
 ➡ **[Install & uninstall guide → docs/INSTALL.md](docs/INSTALL.md)**
 

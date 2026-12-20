@@ -129,6 +129,20 @@ class ProjectScriptsTest(unittest.TestCase):
             f"[project.scripts].sandesh-mcp must be 'sandesh.mcp_server:main'; got {self.scripts.get('sandesh-mcp')!r}",
         )
 
+    def test_sandesh_axi_script_entry_point_is_a_cli_function(self):
+        """[project.scripts] sandesh-axi maps to the CLI's AXI entry function in sandesh.cli."""
+        entry = self.scripts.get("sandesh-axi")
+        self.assertIsInstance(
+            entry, str,
+            f"[project.scripts] must declare sandesh-axi; got {self.scripts!r}",
+        )
+        module, sep, function = entry.partition(":")
+        self.assertEqual(module.strip(), "sandesh.cli",
+                         f"sandesh-axi must run the sandesh.cli module; got {entry!r}")
+        self.assertEqual(sep, ":", f"sandesh-axi must name a function; got {entry!r}")
+        self.assertRegex(function.strip(), r"^[A-Za-z_][A-Za-z0-9_]*$",
+                         f"sandesh-axi must name one function of sandesh.cli; got {entry!r}")
+
 
 class OptionalDependenciesTest(unittest.TestCase):
     """AC2 — [project.optional-dependencies] mcp extra contract."""

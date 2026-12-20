@@ -230,6 +230,10 @@ liveness table is crash-safe rather than relying on a shutdown hook.
 
 ## How to run
 
+Three entry points: `sandesh` (the CLI, human text by default), `sandesh-axi` (the
+agent entry point: the same CLI, TOON by default, hints naming `sandesh-axi`) and
+`sandesh-mcp` (the MCP server).
+
 ```bash
 # tests (no install needed — run against a temp store; per-file, discovery is broken)
 .venv/bin/python tests/<test_file>.py    # PYTHONPATH=. optional — each test carries its own bootstrap
@@ -248,6 +252,7 @@ sandesh --project Demo register --address "Mainline - Demo" --kind mainline
 sandesh --project Demo send --from "Track 1 - Demo" --to "Mainline - Demo" --subject "ping"
 sandesh --project Demo notify --to "Mainline - Demo"     # blocks; run in background
 sandesh --project Demo fetch  --to "Mainline - Demo"
+sandesh-axi --project Demo fetch --to "Mainline - Demo"  # agent entry: same CLI, TOON by default
 
 # project lifecycle (CR-SAN-024) — two-tier authz, all three accept --dry-run
 sandesh archive   --project Demo --by "Mainline - Demo"   # read-only, reversible (own Mainline)

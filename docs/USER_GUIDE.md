@@ -263,6 +263,12 @@ to stdout** — as [TOON](https://toonformat.dev) or JSON (same dict, two encodi
 while the human text goes to **stderr**. Exit codes are unchanged, so scripts that
 branch on `$?` keep working; parse stdout, ignore stderr.
 
+**`sandesh-axi` — the agent entry point.** For an agent in any harness with a shell,
+run `sandesh-axi` instead of `sandesh`: it is the same CLI, but prints a TOON envelope
+by default (`--format json` is allowed; `--format human` is refused — use `sandesh`
+for human text), and every `help[]` hint names `sandesh-axi`. It sits beside
+`sandesh-mcp` (MCP hosts) and sandesh-pi (the Pi extension).
+
 - **Select it:** `--format {human,toon,json}` before *or* after the verb
   (`sandesh --format toon inbox …` ≡ `sandesh inbox … --format toon`), or set
   `$SANDESH_FORMAT`. Default `human`; an invalid env value exits 2 naming the three.
