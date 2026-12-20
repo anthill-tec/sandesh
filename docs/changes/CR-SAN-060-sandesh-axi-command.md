@@ -9,7 +9,7 @@
 <https://axi.md>
 
 **Status:** Pre-review: none — no trigger (2 points; it touches no contract, hook or other
-project's surface; its gap analysis needed no ruling).
+project's surface; its gap analysis needed no ruling). Spec approved by the owner, 2026-12-20.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
