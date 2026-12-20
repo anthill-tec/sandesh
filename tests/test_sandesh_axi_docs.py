@@ -7,7 +7,7 @@ operator and an agent read must say so:
 - ``README.md``, ``docs/INSTALL.md`` and ``docs/USER_GUIDE.md`` each mention ``sandesh-axi`` and,
   near a mention, say it is the agent entry point, that it speaks TOON by default, and set it
   beside ``sandesh-mcp`` and the Pi extension;
-- ``CLAUDE.md``'s commands section ("How to run") lists ``sandesh-axi``.
+- ``AGENTS.md``'s commands section ("How to run") lists ``sandesh-axi``.
 
 Covers CR-SAN-060 §S4 and AC6. Each pin matches the meaning, not exact prose (markdown marks
 removed, whitespace collapsed, lower-cased), inside a window around a ``sandesh-axi`` mention.
@@ -30,7 +30,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _README = os.path.join(_REPO_ROOT, "README.md")
 _INSTALL = os.path.join(_REPO_ROOT, "docs", "INSTALL.md")
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 
 # How far either side of a ``sandesh-axi`` mention the surrounding claims may sit (normalized chars).
 _WINDOW = 600
@@ -128,14 +128,14 @@ class UserGuideNamesSandeshAxiTest(_GuideNamesSandeshAxi):
 del _GuideNamesSandeshAxi  # the shared base names no guide; only its subclasses run
 
 
-class ClaudeMdCommandsListSandeshAxiTest(unittest.TestCase):
-    """§S4: ``CLAUDE.md``'s commands section lists ``sandesh-axi``."""
+class AgentsMdCommandsListSandeshAxiTest(unittest.TestCase):
+    """§S4: ``AGENTS.md``'s commands section lists ``sandesh-axi``."""
 
     def test_how_to_run_section_lists_sandesh_axi(self):
-        section = _heading_section(_read(_CLAUDE_MD), "how to run")
-        self.assertIsNotNone(section, "CLAUDE.md must keep its 'How to run' commands section")
+        section = _heading_section(_read(_AGENTS_MD), "how to run")
+        self.assertIsNotNone(section, "AGENTS.md must keep its 'How to run' commands section")
         if not re.search(r"(?<![\w-])sandesh-axi(?![\w-])", _normalized(section)):
-            self.fail("CLAUDE.md's 'How to run' section must list sandesh-axi")
+            self.fail("AGENTS.md's 'How to run' section must list sandesh-axi")
 
 
 if __name__ == "__main__":

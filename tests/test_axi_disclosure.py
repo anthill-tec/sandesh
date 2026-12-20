@@ -489,7 +489,7 @@ class RemainingVerbsEnvelopeTest(_BaseFixture):
         self.assertEqual(axi.get("hits"), '0 for "zzzznomatchxyz"')
 
     def test_thread_default_columns_two_message_chain_incomplete_false(self):
-        # `thread` walks root-ward from the queried id (CLAUDE.md #6), so the
+        # `thread` walks root-ward from the queried id (AGENTS.md locked semantic #6), so the
         # two-node chain is reached by querying the REPLY (mid_b), not the root.
         mid_a = sdb.send(self.con, self.store, "Track 1 - Demo",
                          to=["Mainline - Demo"], subject="root", project="Demo")

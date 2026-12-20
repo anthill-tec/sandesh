@@ -232,7 +232,7 @@ class CrossProjectWakeSemanticsTest(_TempDataHome):
     delivery). Both appear in inbox().
 
     PINNING TEST: wake semantics (to-wakes/cc-silent) are locked from the
-    original design (CLAUDE.md §1). C4 pins them across project boundaries under
+    original design (AGENTS.md locked semantic #1). C4 pins them across project boundaries under
     grant conditions. If these tests arrive GREEN post-C3, that is expected.
     """
 
@@ -268,7 +268,7 @@ class CrossProjectWakeSemanticsTest(_TempDataHome):
 
         Cc is silent — delivered and readable via inbox/fetch, but never wakes.
         This holds across project boundaries as well as within a project.
-        PIN: cc-silent is a design invariant (CLAUDE.md §1).
+        PIN: cc-silent is a design invariant (AGENTS.md locked semantic #1).
         """
         unread = s.unread_to(self.con, self.T1_P1)
 
