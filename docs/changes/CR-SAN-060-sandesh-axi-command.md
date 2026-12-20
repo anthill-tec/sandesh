@@ -8,6 +8,9 @@
 **Design reference:** [PRD-axi-toon](../research/PRD-axi-toon.md) §4.0; the AXI standard,
 <https://axi.md>
 
+**Status:** Pre-review: none — no trigger (2 points; it touches no contract, hook or other
+project's surface; its gap analysis needed no ruling).
+
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
 
@@ -36,15 +39,23 @@ per harness.
 
 ### §S2 — every hint names the command that was run
 
-- Under `sandesh-axi`, every `help[]` template, usage string and error hint that names the program
-  names `sandesh-axi`; under `sandesh`, they still name `sandesh`.
+- Under `sandesh-axi`, every `help[]` template and usage string the CLI builds names
+  `sandesh-axi`: the parser's `prog`, the home view's and usage envelopes' `help[]`, and the
+  `help[]` command templates (`cli.py`'s template builder and the literal templates beside it).
+  Under `sandesh`, they still name `sandesh`.
+- The program name is carried by the CLI only; `sandesh_db`, `migrate`, `notify` and the MCP
+  server gain no parameter for it (see Non-goals).
 - The home view's `bin:` is the invoked entry point, as today.
 
 ### §S3 — packaging
 
 - `install.sh` links `sandesh-axi` beside `sandesh` and `sandesh-mcp`, and `--uninstall` removes
   it.
-- The AUR `PKGBUILD` installs it.
+- The AUR `PKGBUILD` needs no change: it installs the wheel, whose entry points carry
+  `sandesh-axi` (so `.SRCINFO` is untouched).
+- The development venv (`.venv`, an editable install) is re-installed so it gains the
+  `sandesh-axi` script; that also refreshes its stale `0.3.7.dev92` version metadata. Tests find
+  `sandesh-axi` beside `sys.executable` and fail, never skip, when it is missing.
 
 ### §S4 — docs
 
@@ -70,9 +81,10 @@ All criteria run against a temp store (`XDG_DATA_HOME` in the subprocess env), w
 - [ ] **AC4** — `sandesh-axi --version` prints `sandesh-axi <version>` with the package's version;
   `sandesh --version` still prints `sandesh <version>`; `sandesh` with no `--format` and no
   `$SANDESH_FORMAT` still prints human text.
-- [ ] **AC5** — packaging: the built wheel's entry points include `sandesh-axi`; `install.sh`
-  creates the `sandesh-axi` link and `--uninstall` removes it (run against a temp `BINDIR` and data
-  home); the `PKGBUILD` names it.
+- [ ] **AC5** — packaging: `[project.scripts]` maps `sandesh-axi` to the CLI's AXI entry function
+  (pinned beside `sandesh` and `sandesh-mcp` in `tests/test_pyproject.py`); `install.sh` creates
+  the `sandesh-axi` link and `--uninstall` removes it (run with a temp `HOME`, as
+  `tests/test_install.py` does).
 - [ ] **AC6** — docs pins: `README.md`, `docs/INSTALL.md` and `docs/USER_GUIDE.md` each mention
   `sandesh-axi`. Full Python gate green.
 
@@ -90,4 +102,7 @@ a script line; installer and PKGBUILD lines; ~12 tests; doc edits.
 
 - Session hooks and the Agent Skill (AXI principle 7); a separate CR.
 - Any change to the envelopes' content, or to plain `sandesh`'s defaults.
+- Error messages raised below the CLI (`sandesh_db`, `migrate`, `notify`) and the MCP server's
+  texts keep naming `sandesh <verb>`; the same verb runs under `sandesh-axi`.
+- The `PKGBUILD` and `.SRCINFO`.
 - Pi: sandesh-pi keeps calling `sandesh --format toon`.
