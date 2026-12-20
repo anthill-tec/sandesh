@@ -18,11 +18,13 @@ pi install npm:@anthill-tec/sandesh-pi
 pi install ./integrations/pi
 ```
 
-## Prerequisite — the `sandesh` CLI (≥ 0.4.2)
+## Prerequisite — the `sandesh` CLI (≥ 0.5.0)
 
-The extension calls the `sandesh` binary — **CLI ≥ 0.4.2 is required** (the tools speak the
-`--format toon` AXI envelope; an older CLI is refused at session start with a too-old
-notice). It is resolved from `PATH`, else run on demand via
+The extension calls the `sandesh` binary — **CLI ≥ 0.5.0 is required** (the tools speak the
+`--format toon` AXI envelope, and `sandesh_report` needs the `report` verb). An older CLI
+gets a too-old warning at session start: there is no wake watcher and no ambient context,
+though the tools still run. Upgrade the CLI and the extension together.
+It is resolved from `PATH`, else run on demand via
 `uvx --from sandesh-relay[migrate] sandesh`. Install it via any of:
 
 ```bash
