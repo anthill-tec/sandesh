@@ -8,15 +8,16 @@
 **messaging system for cooperating agent/orchestrator sessions**. A SQLite-backed
 maildir + a mailbox watcher, pure Python stdlib (no third-party deps).
 
-**Latest release: 0.5.0** ([all releases](https://github.com/anthill-tec/sandesh/releases)) —
+**Latest release: 0.5.1** ([all releases](https://github.com/anthill-tec/sandesh/releases)) —
 reporting to Crucible (`sandesh report`: each sent message's record, never its body, goes to
 the project's board), **`sandesh-axi`** (the CLI in TOON by default, for agents), the Pi
-extension at 17 tools (needs CLI 0.5.0), and a first-use store that keeps its data.
+extension at 17 tools (needs CLI 0.5.0), and a first-use store that keeps its data. 0.5.1
+fixes this README on PyPI (working links; `sandesh-axi` in the examples).
 
 Built for the "Model-B" parallel-orchestration pattern (a Mainline coordinator +
 worker *Track* sessions that can't talk to each other directly), but project-agnostic.
 
-> 📖 **Must-read:** [User Guide](docs/USER_GUIDE.md) — how to run cooperating sessions (MCP & Pi).
+> 📖 **Must-read:** [User Guide](https://github.com/anthill-tec/sandesh/blob/main/docs/USER_GUIDE.md) — how to run cooperating sessions (MCP & Pi).
 
 ## Why
 
@@ -66,34 +67,38 @@ use `sandesh` for human text; every hint names `sandesh-axi`), beside `sandesh-m
 and sandesh-pi (Pi). The full per-route × per-surface walkthrough — install → `sandesh init`
 → manage (auto-migrate, admin) → uninstall, plus the uninstall matrix — lives in the guide:
 
-➡ **[Install & uninstall guide → docs/INSTALL.md](docs/INSTALL.md)**
+➡ **[Install & uninstall guide](https://github.com/anthill-tec/sandesh/blob/main/docs/INSTALL.md)**
 
 In short: pick a route (uv / pipx / pip / `install.sh`), install the `sandesh-relay`
 distribution with the extras for your surface (`[mcp,migrate]` for Claude, `[migrate]` for Pi),
-then provision with `sandesh init` (`--check` to verify). PyPI publishing is automated via OIDC
-trusted publishing — see **[RELEASING.md](RELEASING.md)**.
+then provision with `sandesh init` (`--check` to verify).
 
 ## Use
 
+Agents run **`sandesh-axi`** (TOON envelopes); `sandesh` takes the same verbs for human text.
+
 ```bash
-sandesh setup --project Atlas
-sandesh --project Atlas register --address "Mainline - Atlas" --kind mainline
-sandesh --project Atlas register --address "Track 2 - Atlas"  --kind track
+sandesh-axi setup --project Atlas
+sandesh-axi --project Atlas register --address "Mainline - Atlas" --kind mainline
+sandesh-axi --project Atlas register --address "Track 2 - Atlas"  --kind track
 
 # send (subject-only ⇢ no file; --body/--body-file ⇢ md body)
-sandesh --project Atlas send --from "Track 2 - Atlas" --to "Mainline - Atlas" \
+sandesh-axi --project Atlas send --from "Track 2 - Atlas" --to "Mainline - Atlas" \
         --subject "CR-308 started — chain unaffected"
 
 # the watcher (run in the background; exits 0 with ids when 'to' mail lands)
-sandesh --project Atlas notify --to "Mainline - Atlas"
+sandesh-axi --project Atlas notify --to "Mainline - Atlas"
 
 # read (consolidates unread to+cc, marks read)
-sandesh --project Atlas fetch --to "Mainline - Atlas"
+sandesh-axi --project Atlas fetch --to "Mainline - Atlas"
 
 # reply (threads under the parent; the reply IS the completion signal)
-sandesh --project Atlas reply --to-msg 1 --from "Mainline - Atlas" --body "ack"
+sandesh-axi --project Atlas reply --to-msg 1 --from "Mainline - Atlas" --body "ack"
 
-sandesh --project Atlas addressbook
+sandesh-axi --project Atlas addressbook
+
+# report each sent message's record (never its body) to a Crucible board; --off stops
+sandesh-axi report --project Atlas --by "Mainline - Atlas" --board http://localhost:3849
 ```
 
 `$SANDESH_PROJECT` and `$SANDESH_ADDRESS` default `--project` and the caller's own
@@ -117,8 +122,8 @@ authorization:
 
 ```bash
 # read-only freeze — reversible, deletes NOTHING (project's own Mainline only)
-sandesh archive   --project Atlas --by "Mainline - Atlas"
-sandesh unarchive --project Atlas --by "Mainline - Atlas"
+sandesh-axi archive   --project Atlas --by "Mainline - Atlas"
+sandesh-axi unarchive --project Atlas --by "Mainline - Atlas"
 
 # permanent retirement — ARCHIVED projects only (the install-assigned super-admin only)
 sandesh tombstone --project Atlas --by <admin>          # prompts y/N; --yes to skip
@@ -136,8 +141,8 @@ sandesh tombstone --project Atlas --by <admin>          # prompts y/N; --yes to 
   holes with `incomplete chain — message(s) removed (project tombstoned)`.
 - **Who may do what:** `archive`/`unarchive` take the project's **own Mainline** as
   `--by`; `tombstone` takes only the **super-admin** assigned at install via
-  `$SANDESH_ADMIN`. Without `--yes`, `tombstone` asks for interactive confirmation
-  (and refuses when stdin is not a terminal).
+  `$SANDESH_ADMIN`. Without `--yes`, `tombstone` asks for confirmation (`sandesh-axi`
+  never prompts: it needs `--yes`).
 - **`--dry-run`** (all three verbs) reports what would happen — watchers to evict,
   the would-be state, and for `tombstone` the purge counts (`internal messages`,
   `body files`, `cross-project messages` whose bodies would be lost) — and writes
@@ -149,10 +154,8 @@ sandesh tombstone --project Atlas --by <admin>          # prompts y/N; --yes to 
 The verbs are also exposed as an **MCP server** (stdio) so an agent can call them as tools
 instead of shelling out. `mcp` is the only third-party dependency — it ships behind the optional
 **`[mcp]` extra** and is imported only by `sandesh.mcp_server`, so the CLI above stays pure-stdlib
-either way. Installing the `[mcp]` extra (see the [install guide](docs/INSTALL.md)) provides the
-`sandesh-mcp` command; a base
-install without the extra still ships `sandesh-mcp` but it prints a one-line "install the `[mcp]`
-extra" hint and exits non-zero rather than crashing.
+either way. The `[mcp]` extra provides the `sandesh-mcp` command; without it, `sandesh-mcp`
+prints an "install the `[mcp]` extra" hint and exits non-zero.
 
 **Register with Claude Code** (stdio; bake a default project via env so tools can omit
 `project_id`):
@@ -161,9 +164,7 @@ extra" hint and exits non-zero rather than crashing.
 claude mcp add sandesh --scope user --env SANDESH_PROJECT=<id> -- sandesh-mcp
 ```
 
-That writes an `mcpServers` entry (`~/.claude.json` for user scope, or a committed
-`.mcp.json` for `--scope project`). Manage with `claude mcp list` / `claude mcp get sandesh`
-/ `claude mcp remove sandesh`; the in-session `/mcp` panel shows status + tools.
+Manage it with `claude mcp list` / `get sandesh` / `remove sandesh`.
 
 **Thirteen tools**, each taking `project_id` (falls back to `$SANDESH_PROJECT`): `sandesh_setup`,
 `sandesh_register`, `sandesh_unregister`, `sandesh_addressbook`, `sandesh_send`,
@@ -187,12 +188,9 @@ server can't re-invoke a sleeping agent). No `notify`/watch tool is exposed over
 
 ### Discover via the MCP Registry
 
-Sandesh is listed on the **official MCP Registry** as **`io.github.anthill-tec/sandesh`** (see
-[`server.json`](server.json)), so MCP-aware clients/aggregators (Claude Code, Cursor, Glama,
-PulseMCP, mcp.so, …) can discover it. The listing points at the PyPI distribution `sandesh-relay`
-and the stdio launch `uvx --from 'sandesh-relay[mcp]' sandesh-mcp`. **The listing is the *server*
-(the verbs) only** — the `notify` wake is a separate background process, not a tool. Publishing the
-listing is a maintainer step (after the PyPI release) — see [RELEASING.md](RELEASING.md).
+Sandesh is listed on the **official MCP Registry** as **`io.github.anthill-tec/sandesh`**,
+launched as `uvx --from 'sandesh-relay[mcp]' sandesh-mcp`. The listing is the *server* (the
+verbs) only — the `notify` wake is a separate background process, not a tool.
 
 ## Test
 
@@ -203,11 +201,12 @@ python3 -m unittest -v          # from the repo root (stdlib-only: CLI + library
 
 ## Roadmap
 
-Shipped: the MCP server, the MCP Registry listing (`io.github.anthill-tec/sandesh`) and the
-[Pi extension](integrations/pi/). Publishing: [RELEASING.md](RELEASING.md).
+Shipped: the MCP server, the MCP Registry listing and the
+[Pi extension](https://github.com/anthill-tec/sandesh/tree/main/integrations/pi). Publishing:
+[RELEASING.md](https://github.com/anthill-tec/sandesh/blob/main/RELEASING.md).
 
 ## License
 
 Copyright © 2026 anthill-tec. Licensed under the **GNU General Public License v3.0** — see
-[`LICENSE`](LICENSE). You may use, study, modify, and redistribute Sandesh under the GPLv3;
+[`LICENSE`](https://github.com/anthill-tec/sandesh/blob/main/LICENSE). You may use, study, modify, and redistribute Sandesh under the GPLv3;
 distributed derivatives must remain GPL-licensed with source available.
