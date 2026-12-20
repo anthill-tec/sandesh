@@ -54,7 +54,9 @@ class InstallGuideCanUpgradeTest(unittest.TestCase):
 
     def test_every_route_has_an_upgrade_command(self):
         for cmd in ("uv tool upgrade sandesh-relay", "pipx upgrade sandesh-relay",
-                    "pip install --upgrade", "./install.sh", "uvx --refresh", "pi update"):
+                    "pip install --upgrade", "./install.sh", "uvx --refresh",
+                    # a bare `pi update` updates pi only; the extension needs its source named
+                    "pi update --extension npm:@anthill-tec/sandesh-pi"):
             with self.subTest(cmd=cmd):
                 self.assertIn(cmd, self.upgrade)
 
