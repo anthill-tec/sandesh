@@ -22,11 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 # isort: on
 
-try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
 import re
+import tomllib
 import unittest
 
 # Resolve the repo root relative to this test file.

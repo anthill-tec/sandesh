@@ -95,7 +95,7 @@ claude mcp add sandesh --scope user --env SANDESH_PROJECT=<id> -- sandesh-mcp
 ### Route: install.sh (offline / from-source fallback)
 
 `install.sh` builds its **own venv** and pip-installs the package into it — it needs only `python3`
-(with `venv`) + `pip`, and is **PEP-668-safe**. The `--surface` flag picks the extras and provisions
+3.14 or newer (with `venv`) + `pip`, and is **PEP-668-safe**. The `--surface` flag picks the extras and provisions
 via `sandesh init`:
 
 ```bash
@@ -162,7 +162,7 @@ claude mcp add sandesh --scope user --env SANDESH_PROJECT=<id> -- sandesh-mcp
 ## Bootstrapping uv / pipx (no installer present)
 
 Neither uv nor pipx is guaranteed. Bootstrap one (these `pacman` hints are the **non-AUR**
-prerequisite bootstrap for uv/pipx themselves), **or** use `install.sh` (needs only `python3` + pip):
+prerequisite bootstrap for uv/pipx themselves), **or** use `install.sh` (needs only `python3` 3.14+ and pip):
 
 ```bash
 # uv:   sudo pacman -S uv          |  curl -LsSf https://astral.sh/uv/install.sh | sh  |  pip install --user uv

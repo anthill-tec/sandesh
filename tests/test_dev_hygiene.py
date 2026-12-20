@@ -14,11 +14,7 @@ import importlib.metadata
 import shlex
 import subprocess
 import tempfile
-
-try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
+import tomllib
 import unittest
 
 from packaging.requirements import InvalidRequirement, Requirement
