@@ -100,13 +100,37 @@ def run(project_id, address, timeout=DEFAULT_TIMEOUT_SECS, fmt="human"):
     def on_signal(signum, _frame):
         code = 128 + signum
         done(code, error=f"terminated by {signal.Signals(signum).name} ({code})")
-        sys.exit(code)  # atexit (notifier_release) still runs after the envelope
+        sys.exit(code)  # unwinds watch(), whose finally releases the row and closes the connection
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
 
     def watch():
         con = sdb.connect()
+        held = {"token": None, "open": True}  # the acquired row's token; whether `con` is open
+
+        def release_and_close():
+            """Release the row this watcher acquired (token-guarded), then close `con`.
+            Idempotent: the `finally` below and the atexit safety net share it, so the
+            second call never touches a closed connection or a successor's row."""
+            if not held["open"]:
+                return
+            held["open"] = False
+            try:
+                if held["token"] is not None:
+                    try:
+                        sdb.notifier_release(con, address, held["token"])
+                    except sqlite3.Error as exc:  # never mask the real exit code / envelope
+                        sys.stderr.write(f"[notify] WARN: could not release the notifier row: {exc}\n")
+            finally:
+                con.close()
+
+        try:
+            return watch_on(con, held, release_and_close)
+        finally:
+            release_and_close()
+
+    def watch_on(con, held, release_and_close):
         try:
             sdb.validate_address(address, project_id)
         except ValueError as exc:
@@ -142,7 +166,8 @@ def run(project_id, address, timeout=DEFAULT_TIMEOUT_SECS, fmt="human"):
             say(f"[notify] {reason} — not starting (dedup).")
             return done(5, warnings=[reason])
 
-        atexit.register(lambda: sdb.notifier_release(con, address, token))  # token-guarded
+        atexit.register(release_and_close)  # safety net; inert once watch() has released+closed
+        held["token"] = token
 
         say(f"[notify] watching {address} in {project_id}  (pid {pid}, interval {interval}s, timeout {timeout}s)")
         polls = 0
