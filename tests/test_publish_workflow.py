@@ -306,9 +306,32 @@ class BuildValidationTest(unittest.TestCase):
         shutil.rmtree(self._tmpdir, ignore_errors=True)
 
     def _run_build(self):
-        """Run `python -m build --outdir <tmpdir> <repo_root>` and return CompletedProcess."""
+        """Run `python -m build --no-isolation --outdir <tmpdir> <repo_root>`.
+
+        `--no-isolation` builds with the backend already in the project venv
+        (`hatchling`, `hatch-vcs` and `build` come with the `[dev]` extra), so
+        the build never pip-installs anything from an index. A venv missing
+        any of them fails the test here, naming the install that provides
+        them; it never falls back to the network.
+        """
+        probe = subprocess.run(
+            [_VENV_PYTHON, "-c", "import build, hatchling, hatch_vcs"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if probe.returncode != 0:
+            self.fail(
+                "the offline wheel build needs `build`, `hatchling` and "
+                f"`hatch-vcs` in the project venv ({_VENV_PYTHON}); install "
+                "them with: pip install -e '.[dev]'\n"
+                f"stderr: {probe.stderr[-2000:]}"
+            )
         return subprocess.run(
-            [_VENV_PYTHON, "-m", "build", "--outdir", self._tmpdir, _REPO_ROOT],
+            [
+                _VENV_PYTHON, "-m", "build", "--no-isolation",
+                "--outdir", self._tmpdir, _REPO_ROOT,
+            ],
             capture_output=True,
             text=True,
             timeout=300,
