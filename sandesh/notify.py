@@ -153,6 +153,10 @@ def run(project_id, address, timeout=DEFAULT_TIMEOUT_SECS, fmt="human"):
         while True:
             try:
                 ok, reason = sdb.notifier_acquire(con, address, pid, token, host)
+                if ok:
+                    # Recorded at once, so a signal landing any later still releases the row;
+                    # a dedup refusal holds nothing, so its token stays None.
+                    held["token"] = token
                 break
             except sqlite3.OperationalError as exc:
                 if not sdb.is_locked_error(exc):
@@ -167,7 +171,6 @@ def run(project_id, address, timeout=DEFAULT_TIMEOUT_SECS, fmt="human"):
             return done(5, warnings=[reason])
 
         atexit.register(release_and_close)  # safety net; inert once watch() has released+closed
-        held["token"] = token
 
         say(f"[notify] watching {address} in {project_id}  (pid {pid}, interval {interval}s, timeout {timeout}s)")
         polls = 0

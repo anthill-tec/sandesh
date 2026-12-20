@@ -425,7 +425,9 @@ class NotifySubprocessReleasesAndClosesTest(unittest.TestCase):
 
 class NotifySuitesPrintNoUnclosedDatabaseTest(unittest.TestCase):
     """Scoped proxy for the suite-wide criterion: the migrate and notify suites, run with
-    ``PYTHONWARNINGS=default``, pass and print no ``ResourceWarning: unclosed database``."""
+    ``PYTHONWARNINGS=default``, pass and print no ``ResourceWarning: unclosed database``.
+
+    This is the per-run proxy for AC4: the gate does not run with ``PYTHONWARNINGS=default``."""
 
     SUITES = ["tests.test_migrate", "tests.test_axi_notify"]
 
