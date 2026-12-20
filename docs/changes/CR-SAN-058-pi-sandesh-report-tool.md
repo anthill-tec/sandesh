@@ -9,7 +9,8 @@
 [AGENTS.md](../../AGENTS.md) "The Pi extension"
 
 **Status:** Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
-for every tool, with the test edits that needs); findings P1–P6 folded in. Re-scored 2 → 3.
+for every tool, with the test edits that needs); findings P1–P6 folded in. Re-scored 2 → 3. Spec approved by the owner,
+2026-12-20.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
