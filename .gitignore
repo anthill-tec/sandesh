@@ -23,6 +23,3 @@ crucible.toml
 /.lean-ctx/
 .env
 # <<< modelb-axi
-
-# Model B hooks: generated per harness by modelb-axi (owner, 2026-12-20) — never tracked
-hooks/
