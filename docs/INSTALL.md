@@ -198,7 +198,7 @@ route you installed it with, and the Pi extension with it: sandesh-pi needs the 
 | pip | `pip install --upgrade 'sandesh-relay[migrate]'` (add `mcp` to the extras if you use it) |
 | `install.sh` | `git pull`, then re-run `./install.sh` with the same `--surface` |
 | uvx (Pi on demand) | `uvx --refresh --from 'sandesh-relay[migrate]' sandesh --version` (fetches the newest release into uv's cache) |
-| Pi extension | `pi update` (or `pi install npm:@anthill-tec/sandesh-pi` again) |
+| Pi extension | `pi update --extension npm:@anthill-tec/sandesh-pi` (a bare `pi update` updates pi only) |
 
 Then verify:
 

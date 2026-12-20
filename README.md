@@ -62,7 +62,7 @@ commands keep the name `sandesh`; `sandesh` was taken on PyPI). The bare install
 stdlib-only CLI + `notify`; the `[mcp]` extra adds the MCP server.
 
 **Two agent entry points, two protocols:** `sandesh-axi` — a shell command answering in AXI
-envelopes (TOON by default, `--format json` allowed), for any harness with a shell; and
+envelopes (TOON by default, `--format json` allowed, `human` refused), for any harness with a shell; and
 `sandesh-mcp` — an MCP server (JSON-RPC over stdio), for MCP hosts. Pi uses sandesh-pi; humans
 use `sandesh`. Install, upgrade, manage and uninstall, per route, are in the guide:
 
