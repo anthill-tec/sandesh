@@ -28,22 +28,28 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_tombstone_cli_idempotency --agent CR-SAN-045-C3-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
+import shutil
 import tempfile
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+
+from sandesh import cli
+from sandesh import sandesh_db as s
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
-from sandesh import cli
 
 
 # ---------------------------------------------------------------------------

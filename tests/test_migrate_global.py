@@ -21,12 +21,17 @@ Run via the crucible:
       --tests tests.test_migrate_global --agent red-cr022-c3
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
-import sqlite3
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
+import sqlite3
 import tempfile
 import unittest
 
@@ -269,9 +274,9 @@ class MigrateCliProjectFlagTest(unittest.TestCase):
             # Exit 2 would mean the shared-parent --project broke.
             self.assertNotEqual(
                 exc.code, 2,
-                f"'sandesh --project X migrate' raised SystemExit(2) — "
-                f"the shared-parent --project must still be parseable in the pre-subcommand "
-                f"position so other subcommands (setup, send, …) are unaffected."
+                "'sandesh --project X migrate' raised SystemExit(2) — "
+                "the shared-parent --project must still be parseable in the pre-subcommand "
+                "position so other subcommands (setup, send, …) are unaffected."
             )
 
 
@@ -650,11 +655,11 @@ class MigrateCheckGateGlobalTest(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # B-REPOINT: test_ci_migration_gate.py contract tests for post-C3 yml
 # (These are kept in test_ci_migration_gate.py; this block documents the
-# cross-file expectation: no --project on migrate in publish-pypi.yml)
+# cross-file expectation: no --project on migrate in release.yml)
 # ---------------------------------------------------------------------------
 
 class MigrateYmlGateNoDumpSchemaProjectTest(unittest.TestCase):
-    """Asserts the post-C3 contract on publish-pypi.yml:
+    """Asserts the post-C3 contract on release.yml:
     the dump-schema gate step must NOT carry --project on its migrate invocations.
 
     RED: the yml currently has `sandesh migrate --dump-schema --project ci`.
@@ -663,15 +668,13 @@ class MigrateYmlGateNoDumpSchemaProjectTest(unittest.TestCase):
 
     def setUp(self):
         self._workflow_path = os.path.join(
-            _REPO_ROOT, ".github", "workflows", "publish-pypi.yml"
+            _REPO_ROOT, ".github", "workflows", "release.yml"
         )
-        if not os.path.isfile(self._workflow_path):
-            self.skipTest(f"Workflow file not found: {self._workflow_path}")
         with open(self._workflow_path, encoding="utf-8") as fh:
             self._text = fh.read()
 
     def test_migrate_dump_schema_has_no_project_flag(self):
-        """publish-pypi.yml gate step: `migrate --dump-schema` must carry no --project.
+        """release.yml gate step: `migrate --dump-schema` must carry no --project.
 
         RED: current yml has `migrate --dump-schema --project ci` → this assertion fails.
         GREEN edits the yml to `migrate --dump-schema` (no project routing needed).
@@ -682,13 +685,13 @@ class MigrateYmlGateNoDumpSchemaProjectTest(unittest.TestCase):
         match = pattern.search(self._text)
         self.assertIsNone(
             match,
-            "publish-pypi.yml: found `migrate --dump-schema --project` — "
+            "release.yml: found `migrate --dump-schema --project` — "
             "after C3 the migrate engine requires no --project (global DB). "
             "GREEN must remove the --project flag from this invocation."
         )
 
     def test_migrate_all_has_no_project_flag_on_migrate(self):
-        """publish-pypi.yml gate step: `migrate --all` must carry no --project flag
+        """release.yml gate step: `migrate --all` must carry no --project flag
         in the migrate invocation (it may have `--project` on setup, which is fine).
 
         RED: if the yml has `migrate --all --project ci` or `migrate --project ci --all`.
@@ -699,31 +702,31 @@ class MigrateYmlGateNoDumpSchemaProjectTest(unittest.TestCase):
         match = pattern.search(self._text)
         self.assertIsNone(
             match,
-            "publish-pypi.yml: found `migrate --all --project` or `migrate --project X --all` — "
+            "release.yml: found `migrate --all --project` or `migrate --project X --all` — "
             "after C3 migrate --all needs no --project. "
             "GREEN must remove --project from the migrate --all invocation."
         )
 
     def test_sandesh_setup_still_uses_project_flag(self):
-        """publish-pypi.yml: `sandesh setup --project ci` is still expected (setup still
+        """release.yml: `sandesh setup --project ci` is still expected (setup still
         takes a project). This must PASS at both RED and GREEN — it confirms the
         updated yml keeps the setup call intact while only removing --project from migrate.
         """
         self.assertIn(
             "sandesh setup --project ci",
             self._text,
-            "publish-pypi.yml: `sandesh setup --project ci` not found — "
+            "release.yml: `sandesh setup --project ci` not found — "
             "the gate step must still provision the project via setup (setup still "
             "takes a project_id). Only the migrate invocations lose --project."
         )
 
     def test_migrate_dump_schema_still_present_in_yml(self):
-        """publish-pypi.yml must still contain a `migrate --dump-schema` call
+        """release.yml must still contain a `migrate --dump-schema` call
         (the snapshot-sync gate must remain — just without --project)."""
         self.assertIn(
             "migrate --dump-schema",
             self._text,
-            "publish-pypi.yml: `migrate --dump-schema` not found — "
+            "release.yml: `migrate --dump-schema` not found — "
             "the snapshot-sync gate step must still exist after C3."
         )
 

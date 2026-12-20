@@ -7,7 +7,8 @@ Tests for:
   AC3 — exactly 5 prompts: setup, register, unregister, archive, unarchive;
          each has the expected argument names
   AC4 — register prompt rendered text instructs the agent to enable listening
-  AC5 — boundary: no prompt for agent-only/admin verbs; still exactly 12 tools
+  AC5 — boundary: no prompt for agent-only/admin verbs; exactly 13 tools
+         (sandesh_report joined in CR-SAN-056)
   AC6 — get_prompt for each of the 5 renders without error and references its
          matching tool/verb
 
@@ -18,10 +19,15 @@ Run:
   python-crucible.py test --tests tests.test_mcp_prompts --agent CR-SAN-041-C1-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import asyncio
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import tempfile
 import unittest
@@ -45,8 +51,8 @@ FORBIDDEN_PROMPT_NAMES = {
     "tombstone", "grant", "revoke",
 }
 
-# Exact tool count after GREEN (unchanged by this CR).
-EXPECTED_TOOL_COUNT = 12
+# Exact tool count (13 since CR-SAN-056 added sandesh_report).
+EXPECTED_TOOL_COUNT = 13
 
 
 class McpPromptsSetupMixin:
@@ -392,12 +398,12 @@ class AC4RegisterPromptNudgesListeningTest(McpPromptsSetupMixin, unittest.Isolat
 
 
 # ---------------------------------------------------------------------------
-# AC5 — boundary: no forbidden prompts; still exactly 12 tools
+# AC5 — boundary: no forbidden prompts; exactly 13 tools
 # ---------------------------------------------------------------------------
 
 
 class AC5BoundaryTest(McpPromptsSetupMixin, unittest.IsolatedAsyncioTestCase):
-    """AC5: no prompt for agent-only/admin verbs; tools unchanged at 12."""
+    """AC5: no prompt for agent-only/admin verbs; exactly 13 tools."""
 
     async def test_ac5_no_forbidden_prompts_exist(self):
         """AC5: none of send/reply/fetch/inbox/thread/search/addressbook/tombstone/grant/revoke
@@ -411,8 +417,8 @@ class AC5BoundaryTest(McpPromptsSetupMixin, unittest.IsolatedAsyncioTestCase):
             f"Forbidden prompts must NOT be registered. Found: {sorted(found_forbidden)}",
         )
 
-    async def test_ac5_tools_still_twelve(self):
-        """AC5: list_tools() still returns exactly 12 tools (unchanged by this CR)."""
+    async def test_ac5_tools_exactly_thirteen(self):
+        """AC5: list_tools() returns exactly 13 tools (sandesh_report since CR-SAN-056)."""
         tools = await mcp_server.mcp.list_tools()
         self.assertEqual(
             len(tools),
@@ -421,8 +427,8 @@ class AC5BoundaryTest(McpPromptsSetupMixin, unittest.IsolatedAsyncioTestCase):
             f"Got {len(tools)}: {sorted(t.name for t in tools)}",
         )
 
-    async def test_ac5_all_twelve_expected_tool_names_present(self):
-        """AC5: the 12 expected tool names are all present (name contract unchanged)."""
+    async def test_ac5_all_thirteen_expected_tool_names_present(self):
+        """AC5: the 13 expected tool names are all present (name contract)."""
         tools = await mcp_server.mcp.list_tools()
         names = {t.name for t in tools}
         expected = {
@@ -438,6 +444,7 @@ class AC5BoundaryTest(McpPromptsSetupMixin, unittest.IsolatedAsyncioTestCase):
             "sandesh_search",
             "sandesh_archive",
             "sandesh_unarchive",
+            "sandesh_report",
         }
         missing = expected - names
         self.assertEqual(
@@ -543,8 +550,8 @@ class AC6AllPromptsRenderTest(McpPromptsSetupMixin, unittest.IsolatedAsyncioTest
             f"Got (first 400 chars): {self._collect_text(result)[:400]!r}",
         )
 
-    async def test_ac6_list_prompts_returns_five_and_tools_list_returns_twelve(self):
-        """AC6 integration: prompts/list returns 5; tools/list returns 12 (in one call)."""
+    async def test_ac6_list_prompts_returns_five_and_tools_list_returns_thirteen(self):
+        """AC6 integration: prompts/list returns 5; tools/list returns 13 (in one call)."""
         prompts = await mcp_server.mcp.list_prompts()
         tools = await mcp_server.mcp.list_tools()
         self.assertEqual(

@@ -18,17 +18,25 @@ CR-SAN-005 contract: sandesh_actioned has been removed (10 → 9 tools).
   python-crucible.py test --tests tests.test_mcp_mutating_tools --agent CR-SAN-005-C0-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import tempfile
 import unittest
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
 from mcp.server.fastmcp.exceptions import ToolError
+
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
+from tests._clock import virtual_clock
 
 PROJ = "TestMut"
 MAINLINE = "Mainline - TestMut"
@@ -623,18 +631,20 @@ class McpMutatingToolsTest(unittest.IsolatedAsyncioTestCase):
 
         # CR-SAN-055 \u00a7S1: this notifier is held by the test's own pid (never
         # goes offline on its own); SANDESH_POLL_SECONDS bounds the new wait
-        # (2 poll intervals = 6s) instead of the 20s default.
+        # (2 poll intervals = 6s) instead of the 20s default, on the store's
+        # virtual clock (tests/_clock.py) rather than six real seconds.
         prev_poll = os.environ.get("SANDESH_POLL_SECONDS")
         os.environ["SANDESH_POLL_SECONDS"] = "3"
         try:
-            result = await mcp_server.mcp.call_tool(
-                "sandesh_unregister",
-                {
-                    "project_id": PROJ,
-                    "recipient": TRACK1,
-                    "requester": MAINLINE,
-                },
-            )
+            with virtual_clock():
+                result = await mcp_server.mcp.call_tool(
+                    "sandesh_unregister",
+                    {
+                        "project_id": PROJ,
+                        "recipient": TRACK1,
+                        "requester": MAINLINE,
+                    },
+                )
         finally:
             if prev_poll is None:
                 os.environ.pop("SANDESH_POLL_SECONDS", None)

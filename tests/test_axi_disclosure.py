@@ -64,66 +64,32 @@ Run (from the repo root):
   or   PYTHONPATH=. .venv/bin/python tests/test_axi_disclosure.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
 import shutil
 import signal
-import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
+
+from sandesh import (
+    _toon,
+    cli,
+)
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import _toon  # noqa: E402
-from sandesh import cli  # noqa: E402
-from sandesh import sandesh_db as sdb  # noqa: E402
-
-
-def run_cli(argv, env=None):
-    """Run cli.main(argv) in-process; returns (code, stdout, stderr).
-
-    Mirrors tests/test_axi_verbs.py's run_cli — handles both a plain int
-    return and SystemExit (argparse -> exit(2); the house
-    `sys.exit(f"[sandesh] {msg}")` single-arg idiom -> exit 1, matching what
-    a real subprocess would report for that idiom).
-    """
-    prev = {}
-    if env:
-        for k, v in env.items():
-            prev[k] = os.environ.get(k)
-            os.environ[k] = v
-    out_buf, err_buf = io.StringIO(), io.StringIO()
-    try:
-        with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            try:
-                rc = cli.main(argv)
-                if rc is None:
-                    rc = 0
-            except SystemExit as exc:
-                code = exc.code
-                if code is None:
-                    rc = 0
-                elif isinstance(code, int):
-                    rc = code
-                else:
-                    text = str(code)
-                    err_buf.write(text if text.endswith("\n") else text + "\n")
-                    rc = 1
-    finally:
-        if env:
-            for k, v in prev.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-    return rc, out_buf.getvalue(), err_buf.getvalue()
-
 
 # Known verb prefixes a help[] template may start with (P10/P9 conformance
 # check) — mirrors cli.py's registered subcommands + the new AC14 `status`.
@@ -523,7 +489,7 @@ class RemainingVerbsEnvelopeTest(_BaseFixture):
         self.assertEqual(axi.get("hits"), '0 for "zzzznomatchxyz"')
 
     def test_thread_default_columns_two_message_chain_incomplete_false(self):
-        # `thread` walks root-ward from the queried id (CLAUDE.md #6), so the
+        # `thread` walks root-ward from the queried id (AGENTS.md locked semantic #6), so the
         # two-node chain is reached by querying the REPLY (mid_b), not the root.
         mid_a = sdb.send(self.con, self.store, "Track 1 - Demo",
                          to=["Mainline - Demo"], subject="root", project="Demo")
@@ -796,14 +762,26 @@ class HomeViewTest(_BaseFixture):
         self.assertEqual(os.listdir(empty), [], "status must not create the store")
 
     def test_status_on_schema_behind_store_does_not_migrate_it(self):
-        self.con.execute("CREATE TABLE _yoyo_migration (migration_id TEXT)")
+        from sandesh import migrate as _migrate  # stdlib-only module
+        newest = max(
+            name[:-len(".sql")]
+            for name in os.listdir(_migrate.migrations_dir())
+            if name.endswith(".sql") and not name.endswith(".rollback.sql")
+        )
+        self.con.execute(
+            "DELETE FROM _yoyo_migration WHERE migration_id = ?", (newest,))
         self.con.commit()
+        before = self.con.execute("SELECT COUNT(*) FROM _yoyo_migration").fetchone()[0]
         rc, out, err = self.run_cli(["--format", "toon", "status"], env={
             "SANDESH_PROJECT": "Demo", "SANDESH_ADDRESS": "Mainline - Demo",
         })
         self.assertEqual(rc, 0, f"out={out!r} err={err!r}")
         applied = self.con.execute("SELECT COUNT(*) FROM _yoyo_migration").fetchone()[0]
-        self.assertEqual(applied, 0, "status must not auto-apply migrations")
+        self.assertEqual(applied, before, "status must not auto-apply migrations")
+        still_absent = self.con.execute(
+            "SELECT COUNT(*) FROM _yoyo_migration WHERE migration_id = ?", (newest,)
+        ).fetchone()[0]
+        self.assertEqual(still_absent, 0, "status must not auto-apply migrations")
 
     def test_status_rejects_an_address_from_a_different_project(self):
         sdb.setup("Beta")  # CR-SAN-054 S5: must be a KNOWN project so the

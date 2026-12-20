@@ -36,17 +36,24 @@ The schema test fails because `requester` is absent from `sandesh_thread`'s
 `inputSchema`.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import tempfile
 import unittest
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
 from mcp.server.fastmcp.exceptions import ToolError
+
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
 
 PROJ = "Demo"
 OTHER_PROJ = "Other"
@@ -449,9 +456,10 @@ class ThreadRequesterToolSchemaTest(_McpThreadRequesterBase):
             "sandesh_thread 'requester' param description must not be empty",
         )
 
-    async def test_tool_count_stays_at_twelve_tools(self):
+    async def test_tool_count_stays_at_thirteen_tools(self):
         """Adding the 'requester' parameter to an existing tool must not change the
-        tool COUNT (still 12 tools total — no new tool, just a new parameter).
+        tool COUNT (13 tools total since CR-SAN-056 added sandesh_report — the
+        'requester' param adds no new tool).
 
         This is a contract pin, not expected to be RED by itself (the parameter
         is new, not a new tool) — included so a future regression that
@@ -459,8 +467,8 @@ class ThreadRequesterToolSchemaTest(_McpThreadRequesterBase):
         """
         tools = await mcp_server.mcp.list_tools()
         self.assertEqual(
-            len(tools), 12,
-            f"Expected exactly 12 tools (unchanged by the new 'requester' param), "
+            len(tools), 13,
+            f"Expected exactly 13 tools (unchanged by the new 'requester' param), "
             f"got {len(tools)}: {sorted(t.name for t in tools)}",
         )
 

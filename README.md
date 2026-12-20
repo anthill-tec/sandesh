@@ -2,14 +2,16 @@
 
 <!-- mcp-name: io.github.anthill-tec/sandesh -->
 
+[![CI](https://github.com/anthill-tec/sandesh/actions/workflows/release.yml/badge.svg)](https://github.com/anthill-tec/sandesh/actions) [![PyPI](https://img.shields.io/pypi/v/sandesh-relay)](https://pypi.org/p/sandesh-relay) [![npm](https://img.shields.io/npm/v/@anthill-tec/sandesh-pi)](https://npmjs.com/package/@anthill-tec/sandesh-pi)
+
 **संदेश** (Sanskrit/Hindi: *message · dispatch*) — a tiny, standalone, multi-project
 **messaging system for cooperating agent/orchestrator sessions**. A SQLite-backed
 maildir + a mailbox watcher, pure Python stdlib (no third-party deps).
 
-**Latest release** ([see all releases](https://github.com/anthill-tec/sandesh/releases)) —
-the global store (one DB for all projects, cross-project messaging behind an admin grant,
-archive→tombstone lifecycle), inbox filters + FTS5 search (CLI/MCP/Pi), 12 MCP tools, and
-the Pi extension at full parity.
+**Latest release: 0.5.0** ([all releases](https://github.com/anthill-tec/sandesh/releases)) —
+reporting to Crucible (`sandesh report`: each sent message's record, never its body, goes to
+the project's board), **`sandesh-axi`** (the CLI in TOON by default, for agents), the Pi
+extension at 17 tools (needs CLI 0.5.0), and a first-use store that keeps its data.
 
 Built for the "Model-B" parallel-orchestration pattern (a Mainline coordinator +
 worker *Track* sessions that can't talk to each other directly), but project-agnostic.
@@ -41,8 +43,8 @@ Semantics: **To wakes / Cc silent** · `all-tracks` **broadcast** (minus sender)
 
 ## Layout
 
-Sandesh is a standard Python package (`sandesh/`) installed via `pyproject.toml`; the two
-console scripts (`sandesh`, `sandesh-mcp`) land on `$PATH`. Runtime data lives under
+Sandesh is a standard Python package (`sandesh/`) installed via `pyproject.toml`; its three
+console scripts (`sandesh`, `sandesh-axi`, `sandesh-mcp`) land on `$PATH`. Runtime data lives under
 the XDG data dir — one global DB for all projects, plus a body folder per project:
 
 ```
@@ -58,10 +60,11 @@ $XDG_DATA_HOME/sandesh/                           (default ~/.local/share/sandes
 commands keep the name `sandesh`; `sandesh` was taken on PyPI). The bare install is the
 stdlib-only CLI + `notify`; the `[mcp]` extra adds the MCP server.
 
-Sandesh is **CLI + a chosen agent surface** (MCP for Claude Code, or the Pi extension). The
-full per-route × per-surface walkthrough — install → `sandesh init` (provision) → manage
-(auto-migrate on update, admin) → uninstall, plus the uninstall matrix — lives in the
-install guide:
+Sandesh is **CLI + a chosen agent surface**: `sandesh-axi`, the agent entry point for any
+harness with a shell (the same CLI, TOON by default, `--format json` allowed, `human` refused —
+use `sandesh` for human text; every hint names `sandesh-axi`), beside `sandesh-mcp` (MCP hosts)
+and sandesh-pi (Pi). The full per-route × per-surface walkthrough — install → `sandesh init`
+→ manage (auto-migrate, admin) → uninstall, plus the uninstall matrix — lives in the guide:
 
 ➡ **[Install & uninstall guide → docs/INSTALL.md](docs/INSTALL.md)**
 
@@ -162,10 +165,14 @@ That writes an `mcpServers` entry (`~/.claude.json` for user scope, or a committ
 `.mcp.json` for `--scope project`). Manage with `claude mcp list` / `claude mcp get sandesh`
 / `claude mcp remove sandesh`; the in-session `/mcp` panel shows status + tools.
 
-**Twelve tools**, each taking `project_id` (falls back to `$SANDESH_PROJECT`): `sandesh_setup`,
+**Thirteen tools**, each taking `project_id` (falls back to `$SANDESH_PROJECT`): `sandesh_setup`,
 `sandesh_register`, `sandesh_unregister`, `sandesh_addressbook`, `sandesh_send`,
 `sandesh_reply`, `sandesh_inbox`, `sandesh_fetch`, `sandesh_thread`, `sandesh_archive`,
-`sandesh_unarchive`, `sandesh_search`. The server also returns
+`sandesh_unarchive`, `sandesh_search`, `sandesh_report`. The lifecycle tools
+(`sandesh_archive`, `sandesh_unarchive`, `sandesh_report`) act on an explicit `project_id`
+only — they have no `$SANDESH_PROJECT` fallback. `sandesh_report` stores the board a project
+is to report to; after each send, the message's record (never its body) is sent to that
+board, best effort. The server also returns
 usage `instructions` on `initialize` and serves the full scenarios doc as the `sandesh://usage`
 resource. (Lifecycle: **read = being acted on, reply = done** — there is no separate status tool.)
 
@@ -196,11 +203,8 @@ python3 -m unittest -v          # from the repo root (stdlib-only: CLI + library
 
 ## Roadmap
 
-Shipped: the MCP server (stdio, `[mcp]` extra), packaging + OIDC PyPI publish, the
-official **MCP Registry** listing (`io.github.anthill-tec/sandesh`), and the **Pi
-extension** with native wake ([`integrations/pi/`](integrations/pi/), npm
-`@anthill-tec/sandesh-pi`). Registry publishes (PyPI / MCP-registry / npm) are
-maintainer actions — see [RELEASING.md](RELEASING.md).
+Shipped: the MCP server, the MCP Registry listing (`io.github.anthill-tec/sandesh`) and the
+[Pi extension](integrations/pi/). Publishing: [RELEASING.md](RELEASING.md).
 
 ## License
 

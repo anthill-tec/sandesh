@@ -4,7 +4,8 @@ Tests drive `sandesh_archive` and `sandesh_unarchive` via the in-process FastMCP
 harness (same pattern as test_mcp_mutating_tools.py) and verify side-effects by
 reading back from sandesh_db directly (fresh connections).
 
-AC1 — tool inventory: exactly 12 tools (sandesh_search joined in CR-SAN-028),
+AC1 — tool inventory: exactly 13 tools (sandesh_search joined in CR-SAN-028,
+       sandesh_report in CR-SAN-056),
        no tombstone/grant/revoke/admin names,
        archive annotations are destructiveHint=False + idempotentHint=False.
 AC2 — archive/unarchive round-trip via MCP: state transitions + send guard.
@@ -17,16 +18,23 @@ AC4 — authz mapped: non-Mainline archive → ToolError; already-archived → T
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import tempfile
 import unittest
 import uuid
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
 from mcp.server.fastmcp.exceptions import ToolError
+
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
 
 # Two projects: P1 is granted cross-project access; P2 is the archive subject.
 PROJ1 = "P1"
@@ -106,17 +114,18 @@ class McpLifecycleToolsTest(unittest.IsolatedAsyncioTestCase):
         self.fail(f"Tool '{name}' not found in list_tools()")
 
     # -------------------------------------------------------------------------
-    # AC1 — tool inventory: exactly 12 tools; no forbidden names; annotations
+    # AC1 — tool inventory: exactly 13 tools; no forbidden names; annotations
     # -------------------------------------------------------------------------
 
-    async def test_ac1_list_tools_returns_exactly_twelve_tools(self):
-        """AC1: list_tools() returns exactly 12 tools (existing 9 + sandesh_archive
-        + sandesh_unarchive + sandesh_search from CR-SAN-028)."""
+    async def test_ac1_list_tools_returns_exactly_thirteen_tools(self):
+        """AC1: list_tools() returns exactly 13 tools (existing 9 + sandesh_archive
+        + sandesh_unarchive + sandesh_search from CR-SAN-028 + sandesh_report
+        from CR-SAN-056)."""
         tools = await mcp_server.mcp.list_tools()
         names = sorted(t.name for t in tools)
         self.assertEqual(
-            len(tools), 12,
-            f"Expected exactly 12 tools, got {len(tools)}: {names}",
+            len(tools), 13,
+            f"Expected exactly 13 tools, got {len(tools)}: {names}",
         )
 
     async def test_ac1_sandesh_archive_present_in_tool_list(self):

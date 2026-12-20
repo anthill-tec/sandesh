@@ -2,7 +2,7 @@
 
 ## AC5 — docs present (FAILS now — content not yet written)
 
-Asserts that README.md, RELEASING.md, and CLAUDE.md each contain the
+Asserts that README.md, RELEASING.md, and AGENTS.md each contain the
 required documentation tokens for the migration subsystem.
 
 ## AC6 — boundary intact (PASSES now — regression guard)
@@ -19,10 +19,16 @@ Run targeted:
       --agent CR-SAN-018-3-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import ast
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import ast
 import re
 import unittest
 
@@ -31,7 +37,7 @@ _REPO_ROOT = os.path.dirname(_TESTS_DIR)
 
 _README = os.path.join(_REPO_ROOT, "README.md")
 _RELEASING = os.path.join(_REPO_ROOT, "RELEASING.md")
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 
 _SANDESH_DB = os.path.join(_REPO_ROOT, "sandesh", "sandesh_db.py")
 _MCP_SERVER = os.path.join(_REPO_ROOT, "sandesh", "mcp_server.py")
@@ -74,7 +80,7 @@ def _pi_ts_sources() -> list[tuple[str, str]]:
 # AC5 — README.md migration section: REMOVED (CR-SAN-034)
 # The README no longer documents the migration subsystem — an owner decision to
 # trim release-internal detail out of the README. The authoritative migration
-# docs now live in RELEASING.md and CLAUDE.md (asserted below); the migration
+# docs now live in RELEASING.md and AGENTS.md (asserted below); the migration
 # *boundary* guards (AC6) remain fully in force.
 # ---------------------------------------------------------------------------
 
@@ -161,33 +167,33 @@ class ReleasingMigrationStepsTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# AC5 — CLAUDE.md: additive schema-migration note
+# AC5 — AGENTS.md: additive schema-migration note
 # ---------------------------------------------------------------------------
 
 
-class ClaudeMdSchemaMigrationNoteTest(unittest.TestCase):
-    """AC5: CLAUDE.md must have an additive note about the migration subsystem.
+class AgentsMdSchemaMigrationNoteTest(unittest.TestCase):
+    """AC5: AGENTS.md must have an additive note about the migration subsystem.
 
     DRIFT-B: the old 'CREATE TABLE IF NOT EXISTS only covers new installs' caveat
-    is NOT present in CLAUDE.md, so this is a pure additive check — we assert
+    is NOT present in AGENTS.md, so this is a pure additive check — we assert
     new tokens are PRESENT; we do NOT assert removal of any existing text.
     """
 
     @classmethod
     def setUpClass(cls):
-        cls.text = _read(_CLAUDE_MD)
+        cls.text = _read(_AGENTS_MD)
 
-    def test_claude_md_mentions_migration_subsystem_command(self):
-        """CLAUDE.md must mention `sandesh migrate` as the way schema changes ship.
+    def test_agents_md_mentions_migration_subsystem_command(self):
+        """AGENTS.md must mention `sandesh migrate` as the way schema changes ship.
 
-        RED: CLAUDE.md currently references 'migrate' only in passing
+        RED: AGENTS.md currently references 'migrate' only in passing
         (migrate off the old relay, 'migrated stores') — it does NOT describe
         the migration subsystem or the `sandesh migrate` CLI command.
         GREEN must add an additive note in the schema/Gotchas area.
         """
         self.assertTrue(
-            os.path.isfile(_CLAUDE_MD),
-            f"CLAUDE.md not found at {_CLAUDE_MD}",
+            os.path.isfile(_AGENTS_MD),
+            f"AGENTS.md not found at {_AGENTS_MD}",
         )
         # We need 'sandesh migrate' (the subsystem command) to appear.
         # The existing mention "migrate off the old relay" at line 57 is NOT
@@ -196,30 +202,30 @@ class ClaudeMdSchemaMigrationNoteTest(unittest.TestCase):
         self.assertIn(
             "sandesh migrate",
             self.text,
-            "CLAUDE.md must contain 'sandesh migrate' to document the migration CLI "
-            "command. The existing mention of 'migrate' at CLAUDE.md:57 refers to "
+            "AGENTS.md must contain 'sandesh migrate' to document the migration CLI "
+            "command. The existing mention of 'migrate' in AGENTS.md's status section refers to "
             "switching away from the old relay, not the migration subsystem. "
             "GREEN must add an additive note about the migration subsystem.",
         )
 
-    def test_claude_md_mentions_migrate_extra(self):
-        """CLAUDE.md must mention the `[migrate]` extra.
+    def test_agents_md_mentions_migrate_extra(self):
+        """AGENTS.md must mention the `[migrate]` extra.
 
-        RED: CLAUDE.md does not currently mention '[migrate]'.
+        RED: AGENTS.md does not currently mention '[migrate]'.
         GREEN must add the additive note.
         """
         self.assertIn(
             "[migrate]",
             self.text,
-            "CLAUDE.md must contain '[migrate]' to document the optional extra "
+            "AGENTS.md must contain '[migrate]' to document the optional extra "
             "that enables the migration subsystem. "
             "GREEN must add an additive note in the schema/Gotchas area.",
         )
 
-    def test_claude_md_mentions_installer_auto_migrates(self):
-        """CLAUDE.md must state that the installer auto-migrates existing stores.
+    def test_agents_md_mentions_installer_auto_migrates(self):
+        """AGENTS.md must state that the installer auto-migrates existing stores.
 
-        RED: CLAUDE.md does not document installer auto-migration.
+        RED: AGENTS.md does not document installer auto-migration.
         GREEN must add the additive note.
         Token check: 'auto-migrat' OR 'migrates existing' OR 'install' + 'migrate'
         appearing within 200 chars of each other (co-occurrence check).
@@ -233,34 +239,34 @@ class ClaudeMdSchemaMigrationNoteTest(unittest.TestCase):
         )
         self.assertTrue(
             has_token,
-            "CLAUDE.md must state that the installer auto-migrates existing stores "
+            "AGENTS.md must state that the installer auto-migrates existing stores "
             "on update (token: 'auto-migrate', 'migrates existing', or 'install' "
             "co-occurring with 'migrate'). "
             "GREEN must add this to the schema/Gotchas area.",
         )
 
-    def test_claude_md_migration_note_is_additive_no_caveat_removed(self):
-        """DRIFT-B guard: CLAUDE.md note is additive — the old caveat was never present.
+    def test_agents_md_migration_note_is_additive_no_caveat_removed(self):
+        """DRIFT-B guard: AGENTS.md note is additive — the old caveat was never present.
 
         The CR spec says the edit is ADDITIVE because the old
         'CREATE TABLE IF NOT EXISTS only covers new installs' caveat is not
-        in CLAUDE.md. Verify that key phrases from the Gotchas section that
+        in AGENTS.md. Verify that key phrases from the Gotchas section that
         ARE present remain untouched — this test passes now and must stay GREEN.
         Specifically, the SQLite BOOLEAN and body-paths-are-absolute notes
-        must still be in CLAUDE.md after GREEN's additive edit.
+        must still be in AGENTS.md after GREEN's additive edit.
         """
-        # These sentences are present in the current CLAUDE.md Gotchas section.
+        # These sentences are present in the current AGENTS.md Gotchas section.
         self.assertIn(
             "SQLite has no real BOOLEAN",
             self.text,
-            "CLAUDE.md Gotchas: 'SQLite has no real BOOLEAN' note must remain "
+            "AGENTS.md Gotchas: 'SQLite has no real BOOLEAN' note must remain "
             "present after GREEN's additive migration note. "
             "GREEN must NOT remove or rewrite existing Gotchas content.",
         )
         self.assertIn(
             "Body paths are absolute",
             self.text,
-            "CLAUDE.md Gotchas: 'Body paths are absolute' note must remain "
+            "AGENTS.md Gotchas: 'Body paths are absolute' note must remain "
             "present after GREEN's additive migration note.",
         )
 

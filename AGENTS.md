@@ -1,9 +1,15 @@
-# CLAUDE.md — Sandesh Project Context
+# AGENTS.md — Sandesh
 
-Read this before changing anything. It captures the architecture, the **locked
-design decisions** (don't re-litigate them without reason), the gotchas, and the
-Wave-2 roadmap. The code is small and stdlib-only — pair this doc with the four
-`.py` files and you have the whole picture.
+Sandesh is a small, standalone messaging relay for cooperating agent and orchestrator
+sessions: a SQLite-backed mailbox plus a blocking `notify` watcher that wakes a sleeping
+session when mail addressed to it arrives.
+
+This file is the project's instructions for every agent and every harness. Read it before
+changing anything. It holds the architecture, the **locked design decisions** (don't
+re-litigate them without reason), the gotchas, the status and roadmap, the owner's standing
+rulings for working in this repo, and the conventions of the Pi extension, the project's bun
+stack. The core is small and stdlib-only: pair this file with the `sandesh/` package and you
+have the whole picture.
 
 ---
 
@@ -32,7 +38,7 @@ but nothing is Claude-specific anymore — it's a general agent-messaging primit
 
 ---
 
-## Project Classification: Standalone Python CLI tool (+ planned MCP server)
+## Project Classification: Standalone Python CLI tool (+ MCP server)
 
 - Pure stdlib (`sqlite3`, `argparse`, `os`, `signal`, `uuid`, `socket`). No venv needed.
 - **Source of truth = this repo.** The local install is a **`uv tool` install of the
@@ -59,10 +65,16 @@ but nothing is Claude-specific anymore — it's a general agent-messaging primit
   (Wave 8, CR-SAN-031/032 — wake `deliverAs: followUp` hardening, Pi 9→12-tool parity,
   ≥0.2.0 CLI session gate). Design contracts: `docs/research/PRD-global-store.md`,
   `PRD-inbox-search.md`, `PRD-pi-extension.md` §8 (all AGREED).
-- **Next:** registry publishes (PyPI trusted-publisher registration is a maintainer
-  action — RELEASING.md), and adoption by the originating orchestration workflow —
-  a separate, deliberate step (seed an addressbook, sessions run `notify`, migrate
-  off the old file-note relay).
+- **0.3.x–0.4.x:** published to PyPI (`sandesh-relay`), npm (`@anthill-tec/sandesh-pi`)
+  and the MCP Registry; the AXI/TOON machine surface (`--format toon|json`); the Pi wake
+  made tool-started (0.4.0); adopted by Model B and Crucible.
+- **0.5.0 (wave 20):** reporting to Crucible (CR-SAN-056/057: `project.report_board`, the
+  `store` identity, best-effort record POST after each send), `sandesh_report` in Pi with a
+  CLI 0.5.0 minimum (CR-SAN-058), `sandesh-axi` (CR-SAN-060), the first-use store fix
+  (CR-SAN-061), closed connection leaks (CR-SAN-063), test hygiene (CR-SAN-059), and one
+  `release.yml` whose tests gate every publish. Design: `docs/research/DN-crucible-reporting.md`.
+- **Next:** the candidates on the Crucible board and in the orchestrator's notes (AXI
+  principle 7 for `sandesh-axi`; npm trusted publishing).
 
 ---
 
@@ -78,31 +90,31 @@ sandesh/                         (this repo — source of truth)
 │   ├── _toon.py        VENDORED TOON codec (verbatim copy of the fleet's toon.py; never edit — re-vendor)
 │   ├── _toon_provenance.py   TOON_SOURCE_SHA256 pin of the vendored codec (checked by tests/test_toon_vendor.py)
 │   ├── notify.py       the blocking mailbox watcher (run() + a thin main; final AXI envelope in machine mode)
-│   ├── mcp_server.py   the MCP adapter (12 tools; optional [mcp] extra)
+│   ├── mcp_server.py   the MCP adapter (13 tools; optional [mcp] extra)
 │   ├── migrate.py      the yoyo-backed migration engine (optional [migrate] extra)
-│   ├── migrations/     0001-baseline … 0005-message-fts (+ rollbacks)
+│   ├── migrations/     0001-baseline … 0006-project-report-board, 0007-store-identity (+ rollbacks)
 │   ├── schema/current-schema.json   committed snapshot (CI gate: == migrate --dump-schema)
 │   └── data/usage-scenarios.md      the sandesh://usage MCP resource content
-├── integrations/pi/    the Pi extension (bun/TS; npm @anthill-tec/sandesh-pi; 16 tools + native wake)
+├── integrations/pi/    the Pi extension (bun/TS; npm @anthill-tec/sandesh-pi; 17 tools + native wake)
 ├── install.sh          builds a venv at $XDG_DATA_HOME/sandesh/.venv, pip-installs [mcp,migrate],
 │                       symlinks launchers, then migrate --all → consolidate → reindex → admin assign
-├── tests/              65 test files (run against a temp store; no install needed)
+├── tests/              96 test files (run against a temp store; no install needed)
 │   ├── _store_guard.py the real-store guard (imported FIRST by every test module) + the TempStore mixin (CR-SAN-049)
 │   ├── test_dev_hygiene.py  scans every test for the guard-first import + XDG_DATA_HOME in every subprocess env
 │   └── golden/         pre-CR-SAN-047 human-mode stdout goldens (byte-identical human mode gate)
 ├── README.md / RELEASING.md / pyproject.toml
-└── CLAUDE.md           (this file)
+└── AGENTS.md           (this file — the project instructions for every agent and harness)
 
 Installed (uv tool, from the PyPI release) + runtime data:
 ~/.local/share/uv/tools/sandesh-relay/   the installed package (uv-managed venv;
-                                 entry points `sandesh`, `sandesh-mcp`)
+                                 entry points `sandesh`, `sandesh-axi`, `sandesh-mcp`)
 ~/.local/share/sandesh/          ($XDG_DATA_HOME/sandesh — runtime data, install-method-independent)
 ├── sandesh.db                   the ONE global DB (WAL) — all projects; address, message,
 │                                message_recipient, notifier, project, admin (+ message_fts index)
 └── projects/<project_id>/
     ├── messages/msg-<id>.md     message bodies (full absolute paths stored in the DB)
     └── sandesh.db.pre-global    legacy per-project DB, kept as backup after consolidation
-~/.local/bin/sandesh             uv-managed shim (PATH entry; likewise sandesh-mcp)
+~/.local/bin/sandesh             uv-managed shim (PATH entry; likewise sandesh-axi, sandesh-mcp)
 ```
 
 ---
@@ -122,19 +134,24 @@ inference** — projectid is explicit (an MCP daemon has no CWD). The CLI accept
 `sandesh_db.setup(project_id)` enrolls + provisions (idempotent; refuses a
 tombstoned id).
 
-### Five tables (`sandesh_db._SCHEMA`)
+### Tables (`sandesh_db._SCHEMA`)
 | table | holds |
 |---|---|
 | `address` | the **addressbook** — durable identities, PK `address` (rejects dupes), `active` soft-delete, `project` (the address's `<Project>` part — the exact-match scoping key) |
 | `message` | the **envelope** — `subject` (NOT NULL), `kind`, `in_reply_to`, `body_path` (NULL = subject-only; else a FULL absolute path) |
 | `message_recipient` | **per-message addressees** — (`message_id`, `recipient`, `role` to/cc, `read_at`); PK `(message_id, recipient)` |
 | `notifier` | **per-session watcher liveness** — PK `recipient`, `pid`, `token` (uuid/launch), `heartbeat_at`, `tombstone` |
-| `project` | the **project tracker** — PK `project_id`, `state` (CHECK `active`\|`archived`\|`tombstoned`), `created_at`/`archived_at`/`tombstoned_at` |
+| `project` | the **project tracker** — PK `project_id`, `state` (CHECK `active`\|`archived`\|`tombstoned`), `created_at`/`archived_at`/`tombstoned_at`, `report_board` (the Crucible board URL the project reports to; NULL = off — CR-SAN-056) |
+| `store` | the **store's identity** — one row (`CHECK (id = 1)`), `store_id` (the store's lasting random UUID, written once by 0007; tells this store's reported records apart — CR-SAN-057) |
 
 ### Modules
 - **`sandesh_db.py`** — the entire model + operations. Stateless functions taking a
   `con` (sqlite connection) and, where bodies are involved, a `store` dir. No printing,
-  no loops. This is what the CLI and (future) MCP server both call.
+  no loops. This is what the CLI and the MCP server both call. After `send()`
+  commits, it reports the message's record (never the body) to its projects' boards.
+- **`report.py`** — the reporter `send()` calls after its commit (CR-SAN-057): stdlib-only,
+  one `POST <board>/api/v2/messages` per board, a direct connection, at most 1 s in total;
+  it swallows every failure, so a report never changes what `send()` returns.
 - **`cli.py`** — argparse front end. `_ctx(args)` → `(project, store, con)`. Address
   defaults: `--from`/`--to` → `$SANDESH_ADDRESS` → `$WF_TRACK`.
 - **`notify.py`** — `run(project_id, address, timeout)` is the blocking poll loop;
@@ -225,6 +242,10 @@ liveness table is crash-safe rather than relying on a shutdown hook.
 
 ## How to run
 
+Three entry points: `sandesh` (the CLI, human text by default), `sandesh-axi` (the
+agent entry point: the same CLI, TOON by default, hints naming `sandesh-axi`) and
+`sandesh-mcp` (the MCP server).
+
 ```bash
 # tests (no install needed — run against a temp store; per-file, discovery is broken)
 .venv/bin/python tests/<test_file>.py    # PYTHONPATH=. optional — each test carries its own bootstrap
@@ -243,6 +264,7 @@ sandesh --project Demo register --address "Mainline - Demo" --kind mainline
 sandesh --project Demo send --from "Track 1 - Demo" --to "Mainline - Demo" --subject "ping"
 sandesh --project Demo notify --to "Mainline - Demo"     # blocks; run in background
 sandesh --project Demo fetch  --to "Mainline - Demo"
+sandesh-axi --project Demo fetch --to "Mainline - Demo"  # agent entry: same CLI, TOON by default
 
 # project lifecycle (CR-SAN-024) — two-tier authz, all three accept --dry-run
 sandesh archive   --project Demo --by "Mainline - Demo"   # read-only, reversible (own Mainline)
@@ -251,6 +273,9 @@ sandesh tombstone --project Demo --by <admin> --yes       # PERMANENT; archived-
                                                           # ONLY the install-assigned super-admin;
                                                           # interactive confirm unless --yes
 sandesh tombstone --project Demo --by <admin> --dry-run   # purge counts, writes nothing
+sandesh report --project Demo --by "Mainline - Demo" --board http://localhost:3849  # own Mainline
+sandesh report --project Demo --by "Mainline - Demo" --off  # reporting off (the default)
+sandesh report --project Demo                             # read back (anyone)
 ```
 Env: `$SANDESH_PROJECT`, `$SANDESH_ADDRESS` (caller's own address),
 `$SANDESH_POLL_SECONDS`. `notify` exit codes: `0` mail / `2` timeout / `3` tombstoned /
@@ -287,7 +312,21 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
   inspect and reverse them. On update the installer **auto-migrates** the global DB
   (`install.sh` runs `sandesh migrate --all`), and the committed
   `sandesh/schema/current-schema.json` snapshot must stay in sync with `migrations/` — the CI
-  gate in `publish-pypi.yml` asserts `migrate --dump-schema` equals that snapshot.
+  gate in `release.yml` (the `build-pypi` job) asserts `migrate --dump-schema` equals that
+  snapshot.
+- **A store is recorded at creation, and placed by its shape when unrecorded** (CR-SAN-061).
+  `_SCHEMA` builds new stores only: it runs on an *empty* store (no Sandesh tables), atomically,
+  through the one creation path `connect()`, `migrate.apply()` and `init`'s no-`[migrate]` probe
+  share; an existing store's schema is changed by the migrations alone. With `[migrate]`
+  installed (and `SANDESH_MIGRATIONS_DIR` unset) a new store is recorded at creation — every
+  packaged migration marked applied, none run. An unrecorded store (no `_yoyo_migration` row)
+  is placed by its shape — its Sandesh tables and columns, virtual tables (FTS included) and
+  indexes — against the chain replayed with the standard library on an in-memory scratch DB:
+  steps up to the match are marked, the rest applied. A store no step (or more than one) matches
+  raises `StoreShapeUnknown` and is left untouched. **Standing rule for every migration:** each
+  one changes the compared shape (a constraint- or data-only step is folded into a shape-changing
+  one), and the creation path seeds any rows a migration seeds, so a new store equals a migrated
+  one.
 - **`migrate` no longer accepts `--project`** (CR-SAN-022): the global DB is the single
   migration target, so the subcommand has no per-project routing — `sandesh migrate
   --project X` is a CLI error.
@@ -318,8 +357,8 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
   pragma (NOT schema) — no migration.
 - **`--format` is presentation-only and shares the `--project` idiom (CR-SAN-047).**
   `--format {human,toon,json}` lives on a `fmt_common` parent (`default=argparse.SUPPRESS`) that
-  the `common` parent inherits and that the ten project-free/own-`--project` verbs (search, grant,
-  revoke, archive, unarchive, tombstone, migrate, consolidate, reindex, init) take directly, so it
+  the `common` parent inherits and that the eleven project-free/own-`--project` verbs (search, grant,
+  revoke, archive, unarchive, report, tombstone, migrate, consolidate, reindex, init) take directly, so it
   works before *or* after EVERY verb (resolved `args.format` → `$SANDESH_FORMAT` → `human`);
   removing SUPPRESS breaks one position, exactly as for `--project`. Machine-mode **usage
   errors** (unknown flag/verb, bad `--fields`, missing subcommand) are handled by a
@@ -346,22 +385,23 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
 
 ## The MCP server (shipped — Wave 2 + 6 + 7)
 
-`sandesh/mcp_server.py` (FastMCP, stdio; the optional **`[mcp]`** extra) exposes **12 tools**:
+`sandesh/mcp_server.py` (FastMCP, stdio; the optional **`[mcp]`** extra) exposes **13 tools**:
 setup, register, unregister, addressbook, send, reply, inbox, fetch, thread (Wave 2),
-archive, unarchive (Wave 6 — tombstone/grant/revoke/admin are NEVER exposed), and search
-(Wave 7). Inbox/fetch carry the six filter params; `project_id` is optional everywhere it
+archive, unarchive (Wave 6 — tombstone/grant/revoke/admin are NEVER exposed), search
+(Wave 7), and report (CR-SAN-056 — a project's report board). Inbox/fetch carry the six filter params; `project_id` is optional everywhere it
 can be derived (and accepted-but-unused on the recipient-keyed tools). Errors map
 `ValueError`/`PermissionError` → `ToolError`. **The wake is NOT in MCP** — `notify` stays a
 background process (the agent's host re-invokes it; see the wake section above). The Pi
-extension (`integrations/pi/`) exposes 16 tools over the CLI, with a native
+extension (`integrations/pi/`) exposes 17 tools over the CLI, with a native
 wake loop (`sendUserMessage(…, {deliverAs:"followUp"})`) and a minimum-CLI-version session gate (`MIN_CLI_VERSION` in `integrations/pi/src/index.ts`).
 
 ---
 
 ## Conventions
 
-- **Git:** the user works git-flow style (feature branches off `develop`).
-  **Commit/push only when asked; branch before committing on the default branch.**
+- **Git:** the user works git-flow style (feature branches off `develop`); branch before
+  committing on the default branch. The branch, commit and push rulings are under
+  "Standing rulings" below.
 - **Commit messages: NEVER add Claude attribution** ("Generated with Claude",
   "Co-Authored-By: Claude"). Clean, technical messages only.
 - **New dependency?** The core's whole virtue is stdlib-only — runtime deps live ONLY
@@ -369,4 +409,218 @@ wake loop (`sendUserMessage(…, {deliverAs:"followUp"})`) and a minimum-CLI-ver
   adding one is a deliberate decision; read the real upstream API first.
 - Keep `sandesh_db.py` pure (model + ops, no printing/looping); presentation in `cli.py`,
   the loop in `notify.py`, the MCP protocol in `mcp_server.py`.
+
+---
+
+## Standing rulings
+
+The owner's rulings for any agent working here. They bind as written.
+
+**The user's machine and other projects.**
+
+- Never install, upgrade, downgrade or reconfigure the user's local production install
+  without explicit permission at that moment: the `sandesh-relay` uv tool, `sandesh-mcp`, the
+  `@anthill-tec/sandesh-pi` Pi extension, anything on `PATH`. Approval to finish or publish a
+  release is not permission to install it. A release ends at: registries verified, the
+  Crucible milestone posted, consumers told.
+- Never read another project's working tree (Model B, Crucible) without asking. Their input
+  comes through Sandesh messages, their published artefacts, and this repo.
+- The real store is shared by every project on the machine; see "Gotchas" above, "The
+  global store is shared…". A dispatch brief for any agent that may run `sandesh` says so.
+
+**Branches and commits.**
+
+- Every branch and merge goes through git flow: `git flow feature|release|hotfix start` and
+  `finish`. Never a hand-rolled `checkout -b`, `merge --no-ff` or `branch -d`. A report of a
+  finish names the git flow command it ran.
+- Releases and hotfixes finish through `scripts/release.sh finish X.Y.Z`, which runs
+  `git flow <kind> finish` and pushes `main`, `develop` and the tags.
+- There are no GitHub pull requests: the pre-merge gate runs without its PR and CI steps.
+- Commit and push only when asked.
+
+**What is a CR, and what is a chore.**
+
+- CI workflows, `scripts/release.sh`, the release mechanics and version pins are orchestrator
+  chores, committed as `chore(ci|release): …`. Never a CR, a Crucible cycle, a RED/GREEN agent,
+  or a unit test pinning release or CI config.
+- Work outside an open CR starts only once that CR is closed, or under a cycle in its plan.
+- An approved spec is the orchestrator's mandate (owner ruling, 2026-12-20). Within it the
+  orchestrator decides and records in the spec, without asking: an edit to an existing test that
+  follows from the approved change and keeps that test's intent (a moved count, version, newest
+  migration or table set; a fixture made truly what it claims); a wording fix to an AC that keeps
+  its intent; a FIX cycle for a defect in the CR's own tests or code, including a coverage gap.
+  It also fixes the VERIFY and pre-review findings that serve the spec's goals, and settles any
+  revision that keeps to them. It escalates only a revision that would go against the feature's
+  designed goals. The merge sign-off stays the owner's.
+
+**Agents.**
+
+- RED, GREEN, VERIFY and FIX agents are dispatched in the background, never in the
+  foreground, which blocks the orchestrator.
+- After an interrupted, killed or rejected agent, read
+  `git status --porcelain --untracked-files=all` before reporting or dispatching again: it
+  may already have written files. Its partial output is reconciled, never ignored.
+- A GREEN or FIX brief says the agent is the implementer: injected read-only skill blocks do
+  not govern it.
+
+**The agent surface.**
+
+- Sandesh's agent surface (`sandesh-axi`, TOON by default; the CLI's `--format toon|json`; and
+  the Pi extension) follows the ten AXI principles. Agent-facing docs lead with `sandesh-axi`. The contract is `docs/research/PRD-axi-toon.md` §4.0; the shaping lives once,
+  in the CLI.
+- Sandesh's orchestrator dogfoods its own Pi extension: the `sandesh_*` tools, never a
+  hand-run `sandesh notify`.
+
+---
+
+## The Pi extension (`integrations/pi/`) — bun stack
+
+### What it is
+
+`@anthill-tec/sandesh-pi` is a TypeScript Pi extension. It exposes Sandesh as 17 native
+Pi tools plus the `/sandesh-watcher` command. It publishes four source files:
+
+| file | role |
+|---|---|
+| `src/index.ts` | tool registration (TypeBox schemas) + argv building + result mapping; the session_start probe / version gate |
+| `src/wake.ts` | `WakeSupervisor`: the state machine that runs one `notify` child per address, every host effect injected through `WakeDeps` |
+| `src/toon.ts` | decodes the CLI's AXI/TOON envelopes |
+| `src/identity.ts` | the nudge when `.env` names a `SANDESH_*` identity the process does not export |
+
+**Boundaries.**
+
+- The extension is a thin translator: tool params ↔ `sandesh` CLI argv, and CLI output ↔ tool
+  result.
+- It never imports Sandesh-core, and holds no messaging logic. Behaviour belongs in the Python
+  CLI, not the shim.
+- A Pi-only change leaves `git diff <base>..HEAD -- sandesh/` empty.
+- Every tool a spec lists is really registered with `pi.registerTool`; count them against the
+  acceptance criteria.
+
+**Sources of the API.**
+
+- `@earendil-works/pi-coding-agent`: `ExtensionAPI`, `ExtensionContext`, `AgentToolResult`,
+  `ToolDefinition`, `ExecResult`; `pi.registerTool`, `pi.registerCommand`, `pi.exec`, `pi.on`,
+  `pi.sendUserMessage`.
+- `@earendil-works/pi-ai`: `StringEnum`, for every `kind`-style enum parameter.
+- `typebox`: `Type.Object` / `String` / `Array` / `Boolean` / `Optional` for every other
+  parameter.
+- These three are peer dependencies. The one runtime dependency is `@toon-format/toon`.
+
+### Running it
+
+- The bun package dir is **`integrations/pi/`**. Every bun client run names it:
+  `bun-crucible.py <verb> --package-dir integrations/pi`. Do not rely on a client default.
+  - `test [--tests src/<file>.test.ts]` runs targeted tests.
+  - `regression` runs the full suite.
+  - `check` runs `tsc --noEmit`.
+- `tsconfig.json` is `strict`, with `isolatedModules` and `verbatimModuleSyntax`: a type-only
+  import is written `import type`.
+- There is no `bunfig.toml`.
+- No `.only` is ever committed. The only skips are the real-binary guards described under
+  "Real-binary tests".
+
+### The argv contract
+
+Every verb tool builds its argv the same way:
+
 ```
+resolveSandesh(["--format", "toon", ...projectPrefix(project_id), <verb>, ...flags])
+  → pi.exec(cmd, args, { signal, timeout: cliTimeoutMs })
+```
+
+**The binary.** It is resolved once, by the session_start `--version` probe:
+
+1. `$SANDESH_BIN`, used exactly as given, with no fallback;
+2. else `sandesh` on `PATH`;
+3. else `uvx --from sandesh-relay[migrate] sandesh`.
+
+`MIN_CLI_VERSION` in `index.ts` gates the session on the CLI version.
+
+**`--project P`.** An explicit `project_id` wins. Otherwise `$SANDESH_PROJECT`, read at call
+time. Otherwise the flag is omitted.
+
+**The mapping.** A spec's CLI-mapping table is the exact argv contract. The standing
+mappings:
+
+- `to` and `cc` arrays are comma-joined;
+- `parent_id` → `reply --to-msg`;
+- `msg_id` → `thread --id`;
+- inverted flags: `unread_only: false` → `--all`, and `mark: false` → `--peek`;
+- `fields` → `--fields a,b,c`, and `full: true` → `--full`;
+- the inbox/fetch filters: `sender` → `--from`, `sender_project` → `--from-project`, `kind`,
+  `since`, `until`, and `subject_like` → `--subject`.
+
+A flag is emitted only when its parameter is given. Nothing is emitted for a default.
+
+### Result mapping — errors are results
+
+| CLI outcome | tool result |
+|---|---|
+| exit 0 | stdout (the TOON envelope), passed through untouched as `{content:[{type:"text",text}]}` |
+| non-zero, and stdout decodes as an envelope | **returned** as the result. This covers `ok:false` + `error` + `help[]`, and `unregister`'s `tombstoned` (exit 3). The agent reads it; it is not a failure |
+| non-zero, and no envelope (CLI missing, crash) | `execute` **throws** `Error("sandesh <verb> failed (exit N): <stderr>")`, and Pi sets `isError` |
+| `killed: true` | throws `sandesh <verb> aborted` when the caller's `signal` is aborted, otherwise `sandesh <verb> timed out after <n>s` |
+
+**Timeouts.** Pi's `exec` reports both a timeout and an abort as `{code: 0, killed: true}`, so
+`killed` is checked before `code`. Every CLI exec carries `timeout: CLI_TIMEOUT_MS` (240 s);
+that includes the `--version` probes and `init --check`. The long-lived `notify` watcher child
+never carries a timeout.
+
+`execute` is async. Every `pi.exec` is awaited, and the tool's `signal` is passed through.
+
+### Tests
+
+**Unit tests mock `pi`. They never run the real CLI.**
+
+- Build a fake `ExtensionAPI` per test:
+  - `registerTool` is a spy that captures each tool definition (name, `label`, `description`,
+    `parameters`, `execute`) into a map by name;
+  - `registerCommand` and `on` are mocks;
+  - `exec` is `mock(async () => ExecResult)`, scripted per test.
+- Call `registerExtension(fakePi)`, look the tool up, then call
+  `tool.execute(id, params, signal, onUpdate, ctx)`.
+- Pin argv **positively and exactly**:
+  `expect(args).toEqual(["--format","toon","--project","X","send","--from",…])`. Add a
+  **negative** pin for every flag that must be omitted.
+- Pin the result mapping for each row of the result table above.
+- The wake supervisor is unit-tested through `WakeSupervisor` with fake `WakeDeps` (`exec`,
+  `sendUserMessage`, `notify`, `now`, `sleep`, `resolve`): no real child, no real clock.
+- **Test seams.** Production code never calls them:
+  - `resetExtensionState()` in `afterEach` stops every watcher and resets the binary
+    resolution;
+  - `__setCliTimeoutMs()` and `__setStartSettleMs()` shorten the timeouts.
+
+**Real-binary tests are deliberate and few.**
+
+- `smoke.test.ts` is the one suite that spawns the real `sandesh`. It proves the shim's own
+  argv against the real CLI: the setup → register → send → fetch round trip, the
+  `$SANDESH_BIN` override, and the supervised wake end to end.
+- It resolves the binary as `$SANDESH_BIN` → `<repo>/.venv/bin/sandesh` → `PATH`, and is
+  `skipIf`-guarded when no binary answers.
+- Every spawn passes a temp `XDG_DATA_HOME` in the subprocess env. It never touches the real
+  global store (see "Gotchas" above, "The global store is shared…").
+- A new seam that crosses the CLI boundary gets a smoke-level proof, not only a mocked one.
+- `dependency`, `package` and `wake_lifecycle` tests spawn `npm pack --dry-run`, and
+  `version_gate` spawns `git`; none of them spawns `sandesh`.
+
+**Standing guards:**
+
+- every tool `description` is at most 320 characters (`axi_passthrough.test.ts`); put detail
+  in the parameter descriptions instead;
+- doc-pin tests that assert agent-facing docs contain required text are an accepted
+  convention;
+- `package.json`'s `version` is written only by `scripts/release.sh set-version`, which also
+  writes `server.json`, and `version_sync.test.ts` guards it.
+
+### Review and FIX heuristics
+
+Look for:
+
+- wrong, reordered or missing argv, or a flag emitted at its default;
+- a floating promise or a missing `await`;
+- logic leaking into the shim that belongs in the CLI;
+- `code` checked before `killed`;
+- a mock that hides a real exec contract (`killed: true`, a `null` code on a signal);
+- a test that spawns the real CLI without a temp `XDG_DATA_HOME`;
+- a wake test that sleeps on the real clock.

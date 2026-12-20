@@ -478,12 +478,18 @@ describe("P1 — no re-rendering", () => {
 // ---------------------------------------------------------------------------
 
 describe("P10 — tool descriptions", () => {
-  test("every one of the 12 verb tools has a description ≤ 320 chars", () => {
-    const { capturedTools } = setup();
-    for (const { name } of TOOLS) {
-      const tool = capturedTools.get(name);
-      expect(tool).toBeDefined();
-      expect((tool as CapturedTool).description.length).toBeLessThanOrEqual(320);
+  test("every tool registerExtension registers has a description ≤ 320 chars", () => {
+    const { fakePi, capturedTools } = setup();
+    // Iterate every registerTool call, not a hand-kept list: a new tool is
+    // covered automatically, and a duplicate name cannot hide a registration.
+    const registered = (fakePi.registerTool as unknown as ReturnType<typeof mock>).mock.calls.map(
+      ([tool]) => tool as CapturedTool,
+    );
+    // The loop is never vacuous: every verb tool this suite drives is among them.
+    for (const { name } of TOOLS) expect(capturedTools.has(name)).toBe(true);
+    for (const tool of registered) {
+      expect(typeof tool.description).toBe("string");
+      expect(tool.description.length).toBeLessThanOrEqual(320);
     }
   });
 

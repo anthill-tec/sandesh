@@ -2,7 +2,8 @@
 
 Covers AC1–AC5 (in-process MCP harness; no stdio E2E — that is AC6/C2):
 
-  AC1 — tool count + names: exactly 12 tools, sandesh_search present,
+  AC1 — tool count + names: exactly 13 tools (sandesh_report joined in
+         CR-SAN-056), sandesh_search present,
          readOnlyHint=True on sandesh_search, no forbidden names.
   AC2 — filtered inbox via MCP: sandesh_inbox gains sender_project (and other
          filter params); filtered call returns only matching rows; unfiltered
@@ -29,18 +30,24 @@ Expected RED:
 Harness style mirrors test_mcp_read_tools.py and test_mcp_lifecycle_tools.py.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import tempfile
 import unittest
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
 from mcp.server.fastmcp.exceptions import ToolError
 
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
 
 # ---------------------------------------------------------------------------
 # Shared constants
@@ -227,7 +234,7 @@ class _McpSearchBase(unittest.IsolatedAsyncioTestCase):
 # ===========================================================================
 
 class Ac1ToolInventoryTest(_McpSearchBase):
-    """AC1: list_tools() returns exactly 12 tools; sandesh_search is present with
+    """AC1: list_tools() returns exactly 13 tools; sandesh_search is present with
     readOnlyHint=True; no tool name contains 'reindex', 'tombstone', 'grant',
     'revoke', or 'admin'.
 
@@ -236,16 +243,17 @@ class Ac1ToolInventoryTest(_McpSearchBase):
     below to pin the new expected count of 12.
     """
 
-    async def test_ac1_list_tools_returns_exactly_twelve_tools(self):
-        """AC1: list_tools() must return exactly 12 tools (11 existing + sandesh_search).
+    async def test_ac1_list_tools_returns_exactly_thirteen_tools(self):
+        """AC1: list_tools() must return exactly 13 tools (11 existing + sandesh_search
+        + sandesh_report from CR-SAN-056).
 
         RED: currently returns 11 — sandesh_search is not yet added.
         """
         tools = await mcp_server.mcp.list_tools()
         names = sorted(t.name for t in tools)
         self.assertEqual(
-            len(tools), 12,
-            f"Expected exactly 12 tools, got {len(tools)}: {names}",
+            len(tools), 13,
+            f"Expected exactly 13 tools, got {len(tools)}: {names}",
         )
 
     async def test_ac1_sandesh_search_present_in_tool_list(self):
@@ -318,7 +326,8 @@ class Ac1ToolInventoryTest(_McpSearchBase):
         """AC1 regression pin: all 11 tools from CR-SAN-025 must still be present.
 
         This replaces the 'exactly 11' assertion in test_mcp_lifecycle_tools.py with
-        a membership check (the exact count is now 12, not 11).
+        a membership check (the exact count is now 13). The set also names
+        sandesh_report (CR-SAN-056).
         """
         tools = await mcp_server.mcp.list_tools()
         names = {t.name for t in tools}
@@ -334,6 +343,7 @@ class Ac1ToolInventoryTest(_McpSearchBase):
             "sandesh_reply",
             "sandesh_archive",
             "sandesh_unarchive",
+            "sandesh_report",
         }
         missing = sorted(expected_11 - names)
         self.assertEqual(
@@ -426,11 +436,11 @@ class Ac2FilteredInboxTest(_McpSearchBase):
         # Specifically: mid_p2_x is in both; mid_p1_a/b are only in unfiltered.
         self.assertIn(
             self.mid_p2_x, unfiltered_ids,
-            f"mid_p2_x must appear in unfiltered inbox",
+            "mid_p2_x must appear in unfiltered inbox",
         )
         self.assertIn(
             self.mid_p1_a, unfiltered_ids,
-            f"mid_p1_a (P1) must appear in unfiltered inbox",
+            "mid_p1_a (P1) must appear in unfiltered inbox",
         )
         self.assertNotIn(
             self.mid_p1_a, filtered_ids,
@@ -463,11 +473,11 @@ class Ac2FilteredInboxTest(_McpSearchBase):
         )
         self.assertNotIn(
             self.mid_p1_b, ids,
-            f"mid_p1_b (kind=fyi) must NOT appear with kind='request' filter",
+            "mid_p1_b (kind=fyi) must NOT appear with kind='request' filter",
         )
         self.assertNotIn(
             self.mid_p2_x, ids,
-            f"mid_p2_x (kind=fyi) must NOT appear with kind='request' filter",
+            "mid_p2_x (kind=fyi) must NOT appear with kind='request' filter",
         )
         self.assertEqual(
             len(ids), 1,
@@ -499,7 +509,7 @@ class Ac2FilteredInboxTest(_McpSearchBase):
         )
         self.assertNotIn(
             self.mid_p1_a, ids,
-            f"mid_p1_a ('deployment pipeline check') must NOT appear with subject_like='gateway'",
+            "mid_p1_a ('deployment pipeline check') must NOT appear with subject_like='gateway'",
         )
         self.assertEqual(
             len(ids), 1,
@@ -584,9 +594,9 @@ class Ac3SearchToolTest(_McpSearchBase):
 
         self.assertIsInstance(data, dict, f"sandesh_search must return a dict; got {type(data)}")
         self.assertIn("hits",   data, f"result must have 'hits' key; got {sorted(data.keys())!r}")
-        self.assertIn("total",  data, f"result must have 'total' key")
-        self.assertIn("limit",  data, f"result must have 'limit' key")
-        self.assertIn("offset", data, f"result must have 'offset' key")
+        self.assertIn("total",  data, "result must have 'total' key")
+        self.assertIn("limit",  data, "result must have 'limit' key")
+        self.assertIn("offset", data, "result must have 'offset' key")
 
         self.assertEqual(
             data["total"], 1,

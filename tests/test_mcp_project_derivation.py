@@ -23,18 +23,25 @@ Item 8 (AC6 docs) will FAIL on missing markers.
   python-crucible.py test --tests tests.test_mcp_project_derivation --agent red-cr025-c2
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import tempfile
 import unittest
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
-from sandesh.mcp_server import SANDESH_INSTRUCTIONS, _read_usage_doc
 from mcp.server.fastmcp.exceptions import ToolError
+
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
+from sandesh.mcp_server import SANDESH_INSTRUCTIONS, _read_usage_doc
 
 # Two projects for cross-project / derivation tests
 PROJ1 = "P1"

@@ -208,6 +208,12 @@
           "pk": 1,
           "type": "TEXT"
         },
+        "report_board": {
+          "default": null,
+          "notnull": 0,
+          "pk": 0,
+          "type": "TEXT"
+        },
         "state": {
           "default": "'active'",
           "notnull": 1,
@@ -229,6 +235,22 @@
         "xproj_granted_by": {
           "default": null,
           "notnull": 0,
+          "pk": 0,
+          "type": "TEXT"
+        }
+      }
+    },
+    "store": {
+      "columns": {
+        "id": {
+          "default": null,
+          "notnull": 0,
+          "pk": 1,
+          "type": "INTEGER"
+        },
+        "store_id": {
+          "default": null,
+          "notnull": 1,
           "pk": 0,
           "type": "TEXT"
         }

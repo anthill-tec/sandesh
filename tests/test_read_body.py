@@ -4,12 +4,19 @@ VERIFY S1): the one body-read idiom shared by `fetch()`, the CLI and the MCP ser
 An existing file yields its utf-8 text; a missing path yields exactly
 `(body file missing: <path>)`. File I/O only — no DB, nothing marked read.
 """
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import unittest
 
-from sandesh import sandesh_db as sdb  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
+from sandesh import sandesh_db as sdb
+from tests._store_guard import TempStore
 
 
 class ReadBodyTests(TempStore, unittest.TestCase):

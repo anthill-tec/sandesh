@@ -12,10 +12,10 @@
 #
 # It builds its OWN virtualenv at  $XDG_DATA_HOME/sandesh/.venv  (default
 # ~/.local/share/sandesh/.venv), pip-installs the `sandesh-relay` package from
-# this checkout into it, and symlinks the `sandesh` + `sandesh-mcp` console
-# scripts onto $HOME/.local/bin so they are on PATH.
+# this checkout into it, and symlinks the `sandesh`, `sandesh-axi` + `sandesh-mcp`
+# console scripts onto $HOME/.local/bin so they are on PATH.
 #
-# `--uninstall` removes the venv and the two `sandesh*` launchers but KEEPS the
+# `--uninstall` removes the venv and the three `sandesh*` launchers but KEEPS the
 # data store; add `--purge` to also delete the whole data home ($DEST).
 #
 # Per-project data lives under  <data_home>/sandesh/projects/<project_id>/  and is
@@ -45,7 +45,7 @@ Usage:
   ./install.sh -h | --help              show this help and exit
 
 Install builds a venv at  $VENV  and symlinks the
-sandesh / sandesh-mcp launchers into  $BINDIR.
+sandesh / sandesh-axi / sandesh-mcp launchers into  $BINDIR.
 EOF
 }
 
@@ -88,14 +88,15 @@ do_uninstall() {
   # Detect whether anything was actually present, so a clean env prints a notice.
   local present=0
   [ -e "$BINDIR/sandesh" ] || [ -L "$BINDIR/sandesh" ] && present=1
+  [ -e "$BINDIR/sandesh-axi" ] || [ -L "$BINDIR/sandesh-axi" ] && present=1
   [ -e "$BINDIR/sandesh-mcp" ] || [ -L "$BINDIR/sandesh-mcp" ] && present=1
   [ -e "$VENV" ] && present=1
   if [ "$purge" = "1" ]; then
     [ -e "$DEST" ] && present=1
   fi
 
-  # Remove ONLY the two launchers (never $BINDIR itself) and the venv.
-  rm -f "$BINDIR/sandesh" "$BINDIR/sandesh-mcp"
+  # Remove ONLY the three launchers (never $BINDIR itself) and the venv.
+  rm -f "$BINDIR/sandesh" "$BINDIR/sandesh-axi" "$BINDIR/sandesh-mcp"
   rm -rf "$VENV"
 
   if [ "$purge" = "1" ]; then
@@ -208,9 +209,12 @@ else
 fi
 
 # --- symlink the console scripts onto PATH -----------------------------------
-# pip places `sandesh` and `sandesh-mcp` in the venv bin dir with a shebang to the
-# venv python, so they work correctly through these symlinks.
+# pip places `sandesh`, `sandesh-axi` and `sandesh-mcp` in the venv bin dir with a
+# shebang to the venv python, so they work correctly through these symlinks.
 ln -sf "$VENV/bin/sandesh" "$BINDIR/sandesh"
+if [ -x "$VENV/bin/sandesh-axi" ]; then
+  ln -sf "$VENV/bin/sandesh-axi" "$BINDIR/sandesh-axi"
+fi
 if [ -x "$VENV/bin/sandesh-mcp" ]; then
   ln -sf "$VENV/bin/sandesh-mcp" "$BINDIR/sandesh-mcp"
 fi
@@ -230,6 +234,9 @@ fi
 
 echo "✓ venv      → $VENV"
 echo "✓ launcher  → $BINDIR/sandesh"
+if [ -x "$VENV/bin/sandesh-axi" ]; then
+  echo "✓ AXI entry → $BINDIR/sandesh-axi"
+fi
 if [ -x "$VENV/bin/sandesh-mcp" ]; then
   echo "✓ MCP entry → $BINDIR/sandesh-mcp"
 fi

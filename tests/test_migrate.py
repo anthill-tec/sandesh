@@ -24,23 +24,31 @@ Run via the crucible (uses .venv interpreter):
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json as _json
 import sqlite3
 import subprocess
-import sys
 import tempfile
-import tomllib
 import unittest
 
+from tests._migrate_helpers import rollback_until
+
+try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _PYPROJECT_PATH = os.path.join(_REPO_ROOT, "pyproject.toml")
-
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from tests._migrate_helpers import rollback_until  # noqa: E402
 
 # The SYSTEM python3 (not the venv) — used for AC2 friendly-absent test.
 # python-crucible uses the venv; the sys.executable here IS the venv interpreter.
@@ -316,8 +324,6 @@ class MigrateOptionalDependencyTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest(f"pyproject.toml missing at {_PYPROJECT_PATH}")
         cls.data = _load_pyproject()
         cls.opt_deps = cls.data.get("project", {}).get("optional-dependencies", {})
 
@@ -507,7 +513,7 @@ class MigrateEngineInterfaceTest(unittest.TestCase):
         """sandesh.migrate.apply must be a callable (takes project_id).
         RED: AttributeError because the function does not exist yet.
         """
-        from sandesh import migrate  # noqa: F401 — may raise AttributeError
+        from sandesh import migrate
         self.assertTrue(
             callable(getattr(migrate, "apply", None)),
             "sandesh.migrate.apply must be a callable; attribute is absent or not callable",
@@ -517,7 +523,7 @@ class MigrateEngineInterfaceTest(unittest.TestCase):
         """sandesh.migrate.status must be a callable (takes project_id).
         RED: AttributeError because the function does not exist yet.
         """
-        from sandesh import migrate  # noqa: F401
+        from sandesh import migrate
         self.assertTrue(
             callable(getattr(migrate, "status", None)),
             "sandesh.migrate.status must be a callable; attribute is absent or not callable",
@@ -527,7 +533,7 @@ class MigrateEngineInterfaceTest(unittest.TestCase):
         """sandesh.migrate.migrations_dir must be a callable returning a path.
         RED: AttributeError because the function does not exist yet.
         """
-        from sandesh import migrate  # noqa: F401
+        from sandesh import migrate
         self.assertTrue(
             callable(getattr(migrate, "migrations_dir", None)),
             "sandesh.migrate.migrations_dir must be a callable; attribute is absent or not callable",
@@ -545,6 +551,7 @@ class MigrateMigrationsDirTest(unittest.TestCase):
         RED: function absent OR 0001-baseline not yet written.
         """
         import os
+
         from sandesh import migrate
         d = migrate.migrations_dir()
         self.assertIsInstance(d, str, "migrations_dir() must return a str path")
@@ -563,6 +570,7 @@ class MigrateMigrationsDirTest(unittest.TestCase):
         RED: absent until GREEN creates the migration file.
         """
         import os
+
         from sandesh import migrate
         d = migrate.migrations_dir()
         entries = os.listdir(d)
@@ -789,21 +797,17 @@ class MigrateBaselineAdoptionTest(unittest.TestCase):
             os.environ["XDG_DATA_HOME"] = self._orig_xdg
 
     def _make_pre_yoyo_store(self, project_id, data_home):
-        """Create a store via sandesh_db.setup() (four tables, no _yoyo_migration).
-        Returns the db_path.
+        """Build an unrecorded store by hand at 0001-baseline's shape (four
+        tables, no _yoyo_migration). Returns the db_path.
         """
         import os
         os.environ["XDG_DATA_HOME"] = data_home
-        from sandesh import sandesh_db
-        sandesh_db.setup(project_id)
-        db_path = os.path.join(
-            data_home, "sandesh", "sandesh.db"
-        )
+        db_path = _make_unrecorded_baseline_store(data_home)
         # Verify: _yoyo_migration must NOT exist at this point
         tables = _list_user_tables(db_path)
         if "_yoyo_migration" in tables:
             raise AssertionError(
-                "_yoyo_migration should not exist in a sandesh_db.setup()-only store"
+                "_yoyo_migration should not exist in a hand-built unrecorded store"
             )
         return db_path
 
@@ -986,6 +990,27 @@ def _run_cli(argv, data_home, extra_env=None):
         env=env,
         cwd=_REPO_ROOT,
     )
+
+
+def _make_unrecorded_baseline_store(data_home):
+    """Build <data_home>/sandesh/sandesh.db BY HAND at 0001-baseline's shape:
+    execute the packaged 0001-baseline.sql into an empty file with sqlite3.
+    No _yoyo* tables — the store is unrecorded. Never calls setup()/connect(),
+    which record a new store at creation. Returns the db_path.
+    """
+    sandesh_dir = os.path.join(data_home, "sandesh")
+    os.makedirs(sandesh_dir, exist_ok=True)
+    db_path = os.path.join(sandesh_dir, "sandesh.db")
+    baseline = os.path.join(_REPO_ROOT, "sandesh", "migrations", "0001-baseline.sql")
+    with open(baseline, encoding="utf-8") as f:
+        sql = f.read()
+    con = sqlite3.connect(db_path)
+    try:
+        con.executescript(sql)
+        con.commit()
+    finally:
+        con.close()
+    return db_path
 
 
 def _setup_project(project_id, data_home):
@@ -1239,7 +1264,7 @@ class MigrateCliStatusFlagTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup("StatusReadonly")
             migrate.apply()
         finally:
@@ -1296,7 +1321,7 @@ class MigrateCliStatusFlagTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup("StatusPosBefore")
             migrate.apply()
         finally:
@@ -1329,7 +1354,7 @@ class MigrateCliStatusFlagTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup("StatusPosAfter")
             migrate.apply()
         finally:
@@ -1606,7 +1631,7 @@ class MigrateCliAllFlagTest(unittest.TestCase):
 
 class MigrateCliProjectPositionTest(unittest.TestCase):
     """Regression: `--project` BEFORE the subcommand still parses (the SUPPRESS
-    common-parent pattern documented in CLAUDE.md gotchas) — migrate ignores
+    common-parent pattern documented in AGENTS.md gotchas) — migrate ignores
     the value but the flag must not break other subcommands' topology.
 
     CR-SAN-022 C3: the former after-subcommand position tests were deleted as
@@ -1630,7 +1655,7 @@ class MigrateCliProjectPositionTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup(project_id)
             migrate.apply()
         finally:
@@ -2232,13 +2257,6 @@ class MigrateSnapshotStructureTest(unittest.TestCase):
     def setUpClass(cls):
         import json
         cls._schema_path = _CURRENT_SCHEMA_PATH
-        if not os.path.isfile(cls._schema_path):
-            # Skip all structure tests cleanly — the existence tests above
-            # already capture the RED; we don't want noisy AttributeErrors here.
-            raise unittest.SkipTest(
-                f"current-schema.json not found at {cls._schema_path!r}; "
-                "skipping structure tests (existence test already RED)."
-            )
         with open(cls._schema_path) as fh:
             cls.snapshot = json.load(fh)
 
@@ -2403,10 +2421,6 @@ class MigrateSnapshotContentTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import json
-        if not os.path.isfile(_CURRENT_SCHEMA_PATH):
-            raise unittest.SkipTest(
-                f"current-schema.json not found; skipping content tests."
-            )
         with open(_CURRENT_SCHEMA_PATH) as fh:
             cls.snapshot = json.load(fh)
         cls.tables = cls.snapshot.get("tables", {})
@@ -2535,15 +2549,6 @@ class MigrateMetaSchemaValidatesSnapshotTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import json
-        missing = []
-        if not os.path.isfile(_CURRENT_SCHEMA_PATH):
-            missing.append("current-schema.json")
-        if not os.path.isfile(_META_SCHEMA_PATH):
-            missing.append("schema.meta.json")
-        if missing:
-            raise unittest.SkipTest(
-                f"Skipping meta-schema validation — file(s) absent: {missing!r}"
-            )
         with open(_CURRENT_SCHEMA_PATH) as fh:
             cls.snapshot = json.load(fh)
         with open(_META_SCHEMA_PATH) as fh:
@@ -2703,7 +2708,7 @@ class MigrateCheckPendingExitsNonZeroTest(unittest.TestCase):
     names the pending migration(s) in its output.
 
     A 'pending' store is one where yoyo has not yet been applied — e.g. a store
-    provisioned by sandesh_db.setup() (four tables, no _yoyo_migration).
+    built by hand at 0001-baseline's shape (four tables, no _yoyo_migration).
 
     RED: --check not recognised → argparse exits 2; OR --check not dispatched
     correctly → exits 0 (wrong).
@@ -2722,13 +2727,13 @@ class MigrateCheckPendingExitsNonZeroTest(unittest.TestCase):
             os.environ["XDG_DATA_HOME"] = self._orig_xdg
 
     def _make_unmigrated_store(self, project_id, data_home):
-        """Provision a store via sandesh_db.setup() — tables exist, no _yoyo_migration."""
-        _setup_project(project_id, data_home)
+        """Build an unrecorded store by hand at 0001's shape — tables exist, no _yoyo_migration."""
+        _make_unrecorded_baseline_store(data_home)
 
     def test_check_on_pending_store_exits_nonzero(self):
         """--check on a store with pending migrations must exit NON-ZERO.
 
-        The store is provisioned by sandesh_db.setup() (tables present, 0001-baseline
+        The store is built by hand at 0001's shape (tables present, 0001-baseline
         NOT recorded in _yoyo_migration) → 0001-baseline is pending.
 
         RED: --check not wired → argparse exits 2 (also non-zero, but wrong reason);
@@ -3115,7 +3120,6 @@ class MigrateCheckDriftWarningTest(unittest.TestCase):
 #   - Even if wired, functions not implemented → assertion failures on output
 # ---------------------------------------------------------------------------
 
-import json as _json
 
 
 def _make_fully_migrated_store(project_id, data_home):
@@ -3126,7 +3130,7 @@ def _make_fully_migrated_store(project_id, data_home):
     orig = os.environ.get("XDG_DATA_HOME")
     os.environ["XDG_DATA_HOME"] = data_home
     try:
-        from sandesh import sandesh_db, migrate
+        from sandesh import migrate, sandesh_db
         sandesh_db.setup(project_id)
         migrate.apply()
         return sandesh_db.db_path()
@@ -4273,7 +4277,8 @@ def _apply_with_two_migrations(project_id, data_home, mig_dir):
     Used by rollback tests that need a fully-post-0002 store.
     """
     import os
-    from sandesh import sandesh_db, migrate
+
+    from sandesh import migrate, sandesh_db
     orig = os.environ.get("XDG_DATA_HOME")
     orig_mdir = os.environ.get("SANDESH_MIGRATIONS_DIR")
     os.environ["XDG_DATA_HOME"] = data_home
@@ -4385,7 +4390,7 @@ class MigrateRollbackTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup(project_id)
             migrate.apply()
             store = sandesh_db.store_dir(project_id)
@@ -4559,7 +4564,7 @@ class MigrateRollbackTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup("RbCliStatus")
             migrate.apply()
         finally:
@@ -4619,7 +4624,7 @@ class MigrateRollbackTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             sandesh_db.setup("RbCliPragma")
             migrate.apply()
             db_path = sandesh_db.db_path()
@@ -4946,7 +4951,7 @@ class MigrateStatusDropEndToEndTest(unittest.TestCase):
         # msg1: has a body_path (file body)
         row1 = con.execute("SELECT * FROM message WHERE id=?", (mid1,)).fetchone()
         self.assertIsNotNone(row1, f"message #{mid1} must survive 0002")
-        self.assertEqual(row1["from_addr"], f"Track 1 - AC11DataCols",
+        self.assertEqual(row1["from_addr"], "Track 1 - AC11DataCols",
                          f"msg1 from_addr wrong: {row1['from_addr']!r}")
         self.assertEqual(row1["subject"], "ping",
                          f"msg1 subject wrong: {row1['subject']!r}")
@@ -5064,7 +5069,7 @@ class MigrateStatusDropEndToEndTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             migrate.apply()
             con = sandesh_db.connect()
         finally:
@@ -5104,7 +5109,7 @@ class MigrateStatusDropEndToEndTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             migrate.apply()
             con = sandesh_db.connect()
         finally:
@@ -5148,7 +5153,7 @@ class MigrateStatusDropEndToEndTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             migrate.apply()
             con = sandesh_db.connect()
         finally:
@@ -5211,7 +5216,7 @@ class MigrateStatusDropEndToEndTest(unittest.TestCase):
         orig = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = data_home
         try:
-            from sandesh import sandesh_db, migrate
+            from sandesh import migrate, sandesh_db
             migrate.apply()
             con = sandesh_db.connect()
         finally:

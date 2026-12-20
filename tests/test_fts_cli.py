@@ -30,24 +30,30 @@ Run via the Crucible (uses .venv interpreter):
       --tests tests.test_fts_cli --agent red-cr027-c3
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+
+from sandesh import cli
+from sandesh import sandesh_db as s
 
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
-from sandesh import cli
 
 _INSTALL_SH = os.path.join(_REPO_ROOT, "install.sh")
 
@@ -726,7 +732,7 @@ class ReindexVerbCliTest(_TempDataHome):
         # Output must contain a non-empty message about indexing
         self.assertTrue(
             out.strip(),
-            f"sandesh reindex must print a count line; got empty stdout",
+            "sandesh reindex must print a count line; got empty stdout",
         )
         # Must contain a number and something about indexed/messages.
         out_lower = out.lower()

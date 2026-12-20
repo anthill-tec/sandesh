@@ -38,20 +38,26 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_fts_index --agent red-cr027-c1
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
+
+from tests._migrate_helpers import rollback_until
 
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SNAPSHOT_PATH = os.path.join(_REPO_ROOT, "sandesh", "schema", "current-schema.json")
-
 # Ensure the sandesh pkg is importable.
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
@@ -109,6 +115,16 @@ def _fts_row_for_rowid(db_path, rowid):
         ).fetchone()
     finally:
         con.close()
+
+
+def _packaged_migration_count():
+    """The number of forward migrations in ``migrate.migrations_dir()`` (rollback
+    files excluded), so "every packaged migration applied" grows with the chain."""
+    from sandesh import migrate
+    return sum(
+        1 for f in os.listdir(migrate.migrations_dir())
+        if f.endswith(".sql") and ".rollback." not in f
+    )
 
 
 def _fts_match(db_path, query_term):
@@ -170,9 +186,16 @@ class _TempDataHome(unittest.TestCase):
         return migrate.status()
 
     def _rollback(self, data_home):
+        """Roll back one step at a time until ``0005-message-fts`` is pending
+        (as ``test_migration_0004``'s ``_rollback_until`` does), so a later
+        migration in the chain does not make "one rollback undoes 0005" false."""
         self._set_xdg(data_home)
         from sandesh import migrate
-        migrate.rollback()
+        rollback_until(
+            "0005-message-fts",
+            rollback_fn=migrate.rollback,
+            status_fn=migrate.status,
+        )
 
     def _setup_project(self, project_id, data_home):
         self._set_xdg(data_home)
@@ -296,7 +319,7 @@ class Migration0005ShapeAfterApplyTest(_TempDataHome):
         )
 
     def test_status_shows_five_migrations_applied(self):
-        """After apply(), exactly 5 migrations (0001–0005) must be applied.
+        """After apply(), 0001–0005 and every other packaged migration must be applied.
 
         RED: 0005 absent → only 4 applied.
         """
@@ -313,8 +336,8 @@ class Migration0005ShapeAfterApplyTest(_TempDataHome):
                 f"{mid} must be in applied after apply(); got applied={applied!r}",
             )
         self.assertEqual(
-            len(applied), 5,
-            f"Exactly 5 migrations must be applied; got applied={applied!r}",
+            len(applied), _packaged_migration_count(),
+            f"Every packaged migration must be applied; got applied={applied!r}",
         )
 
     def test_dump_schema_excludes_message_fts_keys(self):
@@ -585,7 +608,7 @@ class Migration0005FreshSchemaParity(_TempDataHome):
             )
 
     def test_apply_on_fresh_setup_store_shows_five_applied_zero_pending(self):
-        """After apply() on a fresh setup() store, 5 applied, 0 pending.
+        """After apply() on a fresh setup() store, every packaged migration applied, 0 pending.
 
         RED: 0005 absent → only 4 applied.
         """
@@ -608,8 +631,8 @@ class Migration0005FreshSchemaParity(_TempDataHome):
             f"0 pending expected; got pending={pending!r}",
         )
         self.assertEqual(
-            len(applied), 5,
-            f"Exactly 5 migrations applied; got applied={applied!r}",
+            len(applied), _packaged_migration_count(),
+            f"Every packaged migration applied; got applied={applied!r}",
         )
 
 

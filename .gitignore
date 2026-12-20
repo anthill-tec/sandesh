@@ -16,3 +16,10 @@ coverage.lcov
 .kiro/
 .lean-ctx/
 crucible.toml
+
+# >>> modelb-axi: generated files, kept out of git
+/.pi
+/.lean-ctx.toml
+/.lean-ctx/
+.env
+# <<< modelb-axi

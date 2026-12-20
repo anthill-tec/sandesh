@@ -14,9 +14,18 @@ Parsed with `tomllib` (Python 3.11+ stdlib; the project venv is 3.14).
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import tomllib
+# isort: on
+
+try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
 import unittest
 
 # Resolve the repo root relative to this test file.
@@ -46,8 +55,6 @@ class ProjectMetadataTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping metadata assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
 
@@ -108,8 +115,6 @@ class ProjectScriptsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping scripts assertions")
         cls.data = _load_pyproject()
         cls.scripts = cls.data.get("project", {}).get("scripts", {})
 
@@ -129,14 +134,26 @@ class ProjectScriptsTest(unittest.TestCase):
             f"[project.scripts].sandesh-mcp must be 'sandesh.mcp_server:main'; got {self.scripts.get('sandesh-mcp')!r}",
         )
 
+    def test_sandesh_axi_script_entry_point_is_a_cli_function(self):
+        """[project.scripts] sandesh-axi maps to the CLI's AXI entry function in sandesh.cli."""
+        entry = self.scripts.get("sandesh-axi")
+        self.assertIsInstance(
+            entry, str,
+            f"[project.scripts] must declare sandesh-axi; got {self.scripts!r}",
+        )
+        module, sep, function = entry.partition(":")
+        self.assertEqual(module.strip(), "sandesh.cli",
+                         f"sandesh-axi must run the sandesh.cli module; got {entry!r}")
+        self.assertEqual(sep, ":", f"sandesh-axi must name a function; got {entry!r}")
+        self.assertRegex(function.strip(), r"^[A-Za-z_][A-Za-z0-9_]*$",
+                         f"sandesh-axi must name one function of sandesh.cli; got {entry!r}")
+
 
 class OptionalDependenciesTest(unittest.TestCase):
     """AC2 — [project.optional-dependencies] mcp extra contract."""
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping optional-deps assertions")
         cls.data = _load_pyproject()
         cls.opt_deps = cls.data.get("project", {}).get("optional-dependencies", {})
 
@@ -188,8 +205,6 @@ class HatchVcsVersioningTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping versioning assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
         cls.build_system = cls.data.get("build-system", {})
@@ -263,8 +278,6 @@ class LicenseFilesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping license-files assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
 
@@ -312,8 +325,6 @@ class BuildSystemPinnedRequiresTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping build-system pin assertions")
         cls.data = _load_pyproject()
         cls.requires = cls.data.get("build-system", {}).get("requires", [])
 
@@ -389,8 +400,6 @@ class GranularClassifiersTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping classifier assertions")
         cls.data = _load_pyproject()
         cls.classifiers = cls.data.get("project", {}).get("classifiers", [])
 

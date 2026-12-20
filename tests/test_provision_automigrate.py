@@ -25,17 +25,24 @@ or via crucible:
         --tests tests.test_provision_automigrate --agent CR-SAN-036-C1-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import builtins
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock
+
+from sandesh import migrate
+from sandesh import sandesh_db as s
+from tests._migrate_helpers import rollback_until
 
 # ---------------------------------------------------------------------------
 # Path bootstrap — match the project's per-file runner pattern
@@ -43,10 +50,6 @@ import unittest.mock
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as s
-from sandesh import migrate
-
 
 # ---------------------------------------------------------------------------
 # DDL helpers — _yoyo_migration bookkeeping table schema (from test_consolidate_skip.py)
@@ -120,8 +123,11 @@ class _TempDataHome(unittest.TestCase):
         Strategy:
           1. Call migrate.apply() to bring the store fully current (all
              migration ids recorded in _yoyo_migration).
-          2. DELETE the newest migration's row from _yoyo_migration so that
-             one migration is "pending" again — making the store behind.
+          2. Roll back one step at a time (``rollback_until``) until the
+             newest packaged migration is pending — its schema effect is
+             undone with its bookkeeping row, so the store is truly behind
+             (never a recorded-pending migration whose schema is present,
+             a state CR-SAN-061 rules out).
 
         Returns the db path.
         """
@@ -133,25 +139,21 @@ class _TempDataHome(unittest.TestCase):
         # ids are recorded.
         migrate.apply()
 
-        # Now delete the newest migration row to make the store behind.
+        # Roll back the newest migration so the store is truly behind.
         newest_id = _newest_migration_id()
         db = s.db_path()
-        raw = sqlite3.connect(db)
-        try:
-            raw.execute(
-                "DELETE FROM _yoyo_migration WHERE migration_id = ?",
-                (newest_id,),
-            )
-            raw.commit()
-        finally:
-            raw.close()
+        rollback_until(
+            newest_id,
+            rollback_fn=migrate.rollback,
+            status_fn=migrate.status,
+        )
 
         # Sanity: the id should now appear in pending.
         _applied, pending = migrate.status()
         self.assertIn(
             newest_id,
             pending,
-            f"Setup error: {newest_id!r} should be pending after row deletion "
+            f"Setup error: {newest_id!r} should be pending after rollback "
             f"but pending={pending}",
         )
         return db
@@ -522,9 +524,10 @@ class InstallMethodHelperTest(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
-    """AC7: a store freshly created by connect() has no _yoyo_migration table.
-    The behind-detector treats this as current, so a second connect() attempts
-    no migration and raises nothing — even with [migrate] absent.
+    """AC7: a store freshly created by connect() is current (CR-SAN-061: with
+    [migrate] installed it is recorded at creation; without it, it is unrecorded
+    and treated as current), so a second connect() attempts no migration and
+    raises nothing — even with [migrate] absent.
 
     FAILS NOW (RED): connect() has no lazy-migrate / behind-detection logic,
     so there's nothing to assert against; once GREEN adds the detection, this
@@ -537,11 +540,13 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
     that the no-raise invariant holds once it exists.
     """
 
-    def test_ac7_fresh_store_has_no_yoyo_table(self):
-        """A store created only by connect() has no _yoyo_migration table.
+    def test_ac7_fresh_store_with_migrate_has_every_packaged_migration_recorded_and_none_pending(self):
+        """With [migrate] installed, a store created only by connect() has every
+        packaged migration recorded as applied, and none pending.
 
-        This is the precondition for AC7: fresh stores have no yoyo bookkeeping
-        table, so the lazy detector must treat them as current.
+        CR-SAN-061 (approved edit of this test): a new store is recorded at
+        creation, so the behind-detector sees a recorded store at the head and
+        a later migrate.apply() never replays a migration on it.
         """
         con = s.connect()
         con.close()
@@ -555,15 +560,31 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 ).fetchall()
             }
+            recorded = (
+                sorted(
+                    row[0]
+                    for row in raw.execute(
+                        "SELECT migration_id FROM _yoyo_migration"
+                    ).fetchall()
+                )
+                if "_yoyo_migration" in tables
+                else []
+            )
         finally:
             raw.close()
 
-        self.assertNotIn(
-            "_yoyo_migration",
-            tables,
-            "A fresh store (connect() only, no migrate.apply()) must NOT have a "
-            "_yoyo_migration table. The lazy behind-detector relies on this to "
-            "avoid false-positive migration attempts on new stores.",
+        self.assertEqual(
+            recorded,
+            _migration_ids(),
+            "A fresh store (connect() only, [migrate] installed) must have every "
+            "packaged migration recorded as applied in _yoyo_migration, each once.",
+        )
+        applied_ids, pending_ids = migrate.status()
+        self.assertEqual(applied_ids, _migration_ids())
+        self.assertEqual(
+            pending_ids,
+            [],
+            "A fresh store must show no pending migration.",
         )
 
     def test_ac7_second_connect_does_not_raise_migration_required(self):
@@ -574,7 +595,7 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
         detector, this test must pass.
         """
         # Import the exception class — RED: AttributeError because it doesn't exist.
-        from sandesh.sandesh_db import MigrationRequired  # noqa: F401
+        from sandesh.sandesh_db import MigrationRequired
 
         # Create a fresh store.
         con = s.connect()
@@ -597,7 +618,7 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
 
     def test_ac7_second_connect_returns_working_connection(self):
         """Second connect() on a fresh store returns a usable connection."""
-        from sandesh.sandesh_db import MigrationRequired  # noqa: F401
+        from sandesh.sandesh_db import MigrationRequired
 
         # First connect — creates the DB.
         con = s.connect()

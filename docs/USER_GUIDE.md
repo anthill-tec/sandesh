@@ -130,9 +130,10 @@ once, and start pi from that directory. If the identity is in `./.env` but not e
 the extension warns at session start — until you fix that there is no ambient status
 and no wake.
 
-> Pi needs the `sandesh` CLI **≥ 0.4.2** available on the machine (installed, or run
-> on demand via `uvx`) — the extension shells out to it and refuses an older CLI at
-> session start. See [docs/INSTALL.md](INSTALL.md).
+> Pi needs the `sandesh` CLI **≥ 0.5.0** available on the machine (installed, or run
+> on demand via `uvx`) — the extension shells out to it. An older CLI gets a too-old
+> warning at session start, with no wake watcher and no ambient context; the tools still
+> run. Upgrade the CLI and the extension together. See [docs/INSTALL.md](INSTALL.md).
 
 ---
 
@@ -214,6 +215,44 @@ watcher, then unregister.
   CLI action. A retired project's traffic is hidden from all reads, and (as above) a
   listener that stops because its project was retired must **not** be relaunched.
 
+### Reporting a project to a Crucible board
+
+A project can name the Crucible board it reports to: its message records (who sent
+what to whom, the subject and kind, when) go to that board. The body of a message is
+never reported. Reporting is **off by default** — no board is set.
+
+Only the project's own Mainline turns it on or off; anyone can read it back:
+
+```bash
+sandesh report --project P --by "Mainline - P" --board http://localhost:3849  # on
+sandesh report --project P --by "Mainline - P" --off                          # off
+sandesh report --project P                                                    # read back
+```
+
+- `--project` is required on the verb (no `$SANDESH_PROJECT` fallback), and the
+  project must be active to change the setting.
+- The board is an absolute `http` or `https` URL with a host, optionally a port and a
+  path. A URL with a query, a fragment, user info, or surrounding whitespace is
+  refused. It is stored as given.
+- Setting the same board again answers `already`; turning off a project that has no
+  board answers `absent`. Neither is an error.
+- An archived project's board can still be read back.
+- MCP users call `sandesh_report` (`project_id`, plus `by` with `board` or `off` to
+  change it).
+
+**What is sent.** After a message is stored, Sandesh sends its record to the board of
+the sender's project and of every recipient's project — one `POST <board>/api/v2/messages`
+per distinct board. Each report carries the record's version, the store id (the store's
+lasting UUID), the message id, the id it replies to (if any), the sent time, the kind (if
+any), the subject, the sender and the recipients, each with its project, and each
+recipient with its role (`to` or `cc`). The body is never sent, nor its path.
+
+**Best effort.** The send waits at most 1 second in total for every board; a report still
+running then is abandoned. The connection is direct — the `http_proxy`/`https_proxy`
+environment settings are ignored. A failed report is silent: it never changes what the send
+returns or prints. There is no retry, so a message sent while its board is down never
+reaches that board's timeline.
+
 ---
 
 ## Machine output for agents (`--format toon|json`)
@@ -224,9 +263,17 @@ to stdout** — as [TOON](https://toonformat.dev) or JSON (same dict, two encodi
 while the human text goes to **stderr**. Exit codes are unchanged, so scripts that
 branch on `$?` keep working; parse stdout, ignore stderr.
 
-- **Select it:** `--format {human,toon,json}` before *or* after the verb
-  (`sandesh --format toon inbox …` ≡ `sandesh inbox … --format toon`), or set
-  `$SANDESH_FORMAT`. Default `human`; an invalid env value exits 2 naming the three.
+**`sandesh-axi` — the agent entry point.** For an agent in any harness with a shell,
+run `sandesh-axi` instead of `sandesh`: it is the same CLI, but prints a TOON envelope
+by default (`--format json` is allowed; `--format human` is refused — use `sandesh`
+for human text), and every `help[]` hint names `sandesh-axi`. It sits beside
+`sandesh-mcp` (MCP hosts) and sandesh-pi (the Pi extension).
+
+- **Select it:** run `sandesh-axi` (TOON unless `--format json` or
+  `$SANDESH_FORMAT=json`). Plain `sandesh` gives the same envelopes with
+  `--format {toon,json}` before *or* after the verb (`sandesh --format toon inbox …` ≡
+  `sandesh inbox … --format toon`) or `$SANDESH_FORMAT`; its default is `human`, and an
+  invalid env value exits 2 naming the three. The examples below use `sandesh-axi`.
 - **Envelope shape:** `axi:` → `verb`, `ok`, the verb's flat result fields, `context`
   (`project`, plus `address` on the verbs that act for one), optional `help[N]`
   (1–3 next-step command templates with `<addr>`/`<id>` placeholders), and `warnings`
@@ -251,12 +298,12 @@ branch on `$?` keep working; parse stdout, ignore stderr.
 - **Idempotent no-ops are `ok: true`:** `register` of an existing address →
   `result: already`; `unregister` of an absent one → `result: absent`; `archive` of an
   archived project → `result: already` (human mode still exits as before).
-- **Home view:** a bare `sandesh` (machine mode only) or `sandesh status` answers
+- **Home view:** a bare `sandesh-axi` (or `sandesh` in machine mode) or `status` answers
   "who am I, am I listening, how much is unread" in one call — it needs
   `$SANDESH_PROJECT` (or `--project`) **and** `$SANDESH_ADDRESS`, else `ok: false`
   naming both, exit 2.
 
-`sandesh --project Demo --format toon addressbook`:
+`sandesh-axi --project Demo addressbook`:
 
 ```text
 axi:
@@ -268,11 +315,11 @@ axi:
   listening: 0/2
   context:
     project: Demo
-  help[2]: "sandesh --project Demo send --from <addr> --to <addr> --subject \"<subject>\"",sandesh --project Demo notify --to <addr>
+  help[2]: "sandesh-axi --project Demo send --from <addr> --to <addr> --subject \"<subject>\"",sandesh-axi --project Demo notify --to <addr>
   warnings: []
 ```
 
-`sandesh --project Demo inbox --to "Track 1 - Demo" --format toon`:
+`sandesh-axi --project Demo inbox --to "Track 1 - Demo"`:
 
 ```text
 axi:
@@ -285,11 +332,11 @@ axi:
   context:
     project: Demo
     address: Track 1 - Demo
-  help[2]: sandesh --project Demo fetch --to <addr>,sandesh --project Demo thread --id <id>
+  help[2]: sandesh-axi --project Demo fetch --to <addr>,sandesh-axi --project Demo thread --id <id>
   warnings: []
 ```
 
-**The listener in machine mode.** `sandesh notify … --format toon` sends its progress
+**The listener in machine mode.** `sandesh-axi notify …` sends its progress
 lines to stderr and, on **every** way it stops, writes one final envelope
 (`verb: notify`, `exit`, `address`, `project`, `unread`) — so the agent that launched
 it in the background can read *why* without scraping the banner:

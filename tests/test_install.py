@@ -22,11 +22,16 @@ Run from repo root:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -637,6 +642,43 @@ class InstallShTest(unittest.TestCase):
             ),
         )
 
+    def test_install_sh_links_sandesh_axi_to_venv_script(self):
+        """install.sh symlinks $HOME/.local/bin/sandesh-axi → $VENV/bin/sandesh-axi,
+        beside the sandesh launcher, and the link runs the AXI command."""
+        if self._setup_error:
+            self.fail(f"setUpClass failed to run install.sh: {self._setup_error}")
+        self.assertEqual(self.install_result.returncode, 0, msg=self.install_result.stderr)
+        venv_axi = os.path.join(self.xdg_data, "sandesh", ".venv", "bin", "sandesh-axi")
+        # The venv carries the console script (pyproject's entry point) — so a
+        # missing link below is install.sh's, never pip's.
+        self.assertTrue(
+            os.path.isfile(venv_axi),
+            msg=f"venv has no sandesh-axi console script: {venv_axi}",
+        )
+        bin_axi = os.path.join(self.home_dir, ".local", "bin", "sandesh-axi")
+        self.assertTrue(
+            os.path.islink(bin_axi),
+            msg=(
+                f"install.sh did not symlink {bin_axi}.\n"
+                f"install.sh stdout:\n{self.install_result.stdout}"
+            ),
+        )
+        self.assertEqual(os.readlink(bin_axi), venv_axi)
+        # The sibling launcher is still linked alongside it.
+        self.assertEqual(
+            os.readlink(os.path.join(self.home_dir, ".local", "bin", "sandesh")),
+            os.path.join(self.xdg_data, "sandesh", ".venv", "bin", "sandesh"),
+        )
+        result = subprocess.run(
+            [bin_axi, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env={**os.environ, "HOME": self.home_dir, "XDG_DATA_HOME": self.xdg_data},
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+        self.assertRegex(result.stdout.strip(), r"^sandesh-axi \S+$")
+
 
 # ---------------------------------------------------------------------------
 # CR-SAN-018 C1 — install.sh migrate --all hook (RED tests)
@@ -846,7 +888,7 @@ class MigrateExtraInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline block with no 'sandesh init'.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertIn(
             "sandesh init",
@@ -1617,7 +1659,7 @@ class SurfaceChoiceInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline block; 'sandesh init' absent.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertIn(
             "sandesh init",
@@ -1633,7 +1675,7 @@ class SurfaceChoiceInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline admin heredoc with this string.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertNotIn(
             "assign_admin(con",
@@ -2392,6 +2434,74 @@ class UninstallShTest(unittest.TestCase):
             os.path.isdir(pkg_dir),
             msg=f"sandesh/ package dir was removed from the source checkout: {pkg_dir}",
         )
+
+    # ------------------------------------------------------------------
+    # sandesh-axi launcher — --uninstall removes it with the other two
+    # ------------------------------------------------------------------
+
+    def _link_sandesh_axi(self, home_dir, xdg_data, with_target=True):
+        """Add $BINDIR/sandesh-axi → $VENV/bin/sandesh-axi (dangling if not with_target)."""
+        venv_bin = os.path.join(xdg_data, "sandesh", ".venv", "bin")
+        target = os.path.join(venv_bin, "sandesh-axi")
+        if with_target:
+            os.makedirs(venv_bin, exist_ok=True)
+            with open(target, "w") as f:
+                f.write("#!/bin/sh\necho dummy\n")
+            os.chmod(target, 0o755)
+        bindir = os.path.join(home_dir, ".local", "bin")
+        os.makedirs(bindir, exist_ok=True)
+        os.symlink(target, os.path.join(bindir, "sandesh-axi"))
+        return bindir
+
+    def test_uninstall_removes_sandesh_axi_symlink_and_the_other_launchers(self):
+        """--uninstall removes $BINDIR/sandesh-axi, and still sandesh + sandesh-mcp."""
+        with tempfile.TemporaryDirectory(prefix="sandesh-uninstall-axi-") as tmp:
+            home_dir = os.path.join(tmp, "home")
+            xdg_data = os.path.join(home_dir, ".local", "share")
+            os.makedirs(home_dir)
+            self._make_footprint(home_dir, xdg_data)
+            bindir = self._link_sandesh_axi(home_dir, xdg_data)
+            result = self._run_install_sh(home_dir, xdg_data, ["--uninstall"])
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+            for name in ("sandesh-axi", "sandesh", "sandesh-mcp"):
+                self.assertFalse(
+                    os.path.lexists(os.path.join(bindir, name)),
+                    msg=f"$BINDIR/{name} still exists after --uninstall",
+                )
+            # Only the launchers go — the sibling sentinel stays.
+            self.assertEqual(os.listdir(bindir), ["other"])
+
+    def test_purge_removes_sandesh_axi_symlink(self):
+        """--uninstall --purge removes $BINDIR/sandesh-axi too."""
+        with tempfile.TemporaryDirectory(prefix="sandesh-uninstall-axi-") as tmp:
+            home_dir = os.path.join(tmp, "home")
+            xdg_data = os.path.join(home_dir, ".local", "share")
+            os.makedirs(home_dir)
+            self._make_footprint(home_dir, xdg_data)
+            bindir = self._link_sandesh_axi(home_dir, xdg_data)
+            result = self._run_install_sh(home_dir, xdg_data, ["--uninstall", "--purge"])
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+            self.assertFalse(
+                os.path.lexists(os.path.join(bindir, "sandesh-axi")),
+                msg="$BINDIR/sandesh-axi still exists after --uninstall --purge",
+            )
+
+    def test_uninstall_lone_sandesh_axi_link_counts_as_installed(self):
+        """A lone (dangling) $BINDIR/sandesh-axi is something to uninstall: it is
+        removed and no 'nothing to do' notice is printed."""
+        with tempfile.TemporaryDirectory(prefix="sandesh-uninstall-axi-") as tmp:
+            home_dir = os.path.join(tmp, "home")
+            xdg_data = os.path.join(home_dir, ".local", "share")
+            os.makedirs(home_dir)
+            bindir = self._link_sandesh_axi(home_dir, xdg_data, with_target=False)
+            result = self._run_install_sh(home_dir, xdg_data, ["--uninstall"])
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+            self.assertNotIn("nothing to do", result.stdout.lower(), msg=result.stdout)
+            self.assertFalse(
+                os.path.lexists(os.path.join(bindir, "sandesh-axi")),
+                msg="lone $BINDIR/sandesh-axi link still exists after --uninstall",
+            )
+            self.assertTrue(os.path.isdir(bindir), msg="$BINDIR itself was removed")
 
 
 if __name__ == "__main__":
