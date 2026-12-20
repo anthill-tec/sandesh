@@ -6,7 +6,7 @@
 **Labels:** tests, hygiene
 **Wave:** 20 · **Release:** 0.5.0
 
-**Status:** Pre-review: none — no trigger (test-only; no contract, hook or other project's
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: none — no trigger (test-only; no contract, hook or other project's
 surface; its gap analysis needed no ruling). Re-scored 2 → 3 (the deferred notes below). Spec approved by the owner,
 2026-12-20.
 
