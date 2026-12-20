@@ -406,6 +406,163 @@ class SandeshAxiHintsInProcessTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         assert_hints_name_plain_sandesh(self, axi["help"], "in-process plain usage after axi")
 
+    def test_axi_main_exiting_restores_the_program_name(self):
+        """`--version` and a usage error leave `axi_main` by `SystemExit`; the
+        program name is restored either way, so a later `cli.main` names `sandesh`."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as raised:
+            cli.axi_main(["--version"])
+        self.assertEqual(raised.exception.code, 0)
+        self.assertTrue(out.getvalue().startswith("sandesh-axi "), f"got {out.getvalue()!r}")
+        self.assertEqual(cli._PROG, "sandesh")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as raised:
+            cli.axi_main(["--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(cli._PROG, "sandesh")
+        rc, axi = self._plain_toon(["--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(rc, 2)
+        assert_hints_name_plain_sandesh(self, axi["help"], "in-process plain usage after axi exit")
+        self.assertIn("sandesh --help", axi["help"])
+        rc, axi = self._plain_toon(["--project", "Demo", "thread", "--id", "999", "--as", "a"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh thread`."])
+
+
+class SandeshAxiGenericErrorHintTest(_CliSubprocessCase):
+    """§S2 — the generic `ok:false` hint (no handler-specific help) names the
+    command that was run: `sandesh-axi` under `sandesh-axi`, `sandesh` under
+    `sandesh --format toon`."""
+
+    def setUp(self):
+        super().setUp()
+        self.axi = self._axi_script()
+        self._setup_demo()
+
+    def _refusal(self, script, argv, verb, env=None):
+        result = self._run(script, argv, env=env)
+        self.assertEqual(result.returncode, 1, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertEqual(axi["verb"], verb)
+        self.assertIs(axi["ok"], False)
+        return axi
+
+    def _assert_axi_only(self, helps, where):
+        assert_hints_name_sandesh_axi(self, helps, where)
+        for h in helps:
+            self.assertIsNone(
+                _PLAIN_SANDESH.search(h),
+                f"{where}: a help[] entry under sandesh-axi names plain `sandesh`: {h!r}",
+            )
+
+    def test_thread_missing_message_hint_names_sandesh_axi(self):
+        axi = self._refusal(self.axi, ["--project", "Demo", "thread", "--id", "999", "--as", "a"],
+                            "thread")
+        self.assertEqual(axi["error"], "no such message #999")
+        self._assert_axi_only(axi["help"], "thread refusal")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh-axi thread`."])
+
+    def test_send_refusal_hint_names_sandesh_axi(self):
+        axi = self._refusal(
+            self.axi,
+            ["--project", "Demo", "send", "--from", "Mainline - Demo", "--to", "b",
+             "--subject", "s", "--body", "x"],
+            "send",
+        )
+        self.assertIn("unknown or inactive recipient", axi["error"])
+        self._assert_axi_only(axi["help"], "send refusal")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh-axi send`."])
+
+    def test_notify_startup_failure_hint_names_sandesh_axi(self):
+        axi = self._refusal(self.axi, ["notify", "--to", "Mainline - Demo", "--timeout", "1"],
+                            "notify")
+        self.assertIn("pass --project", axi["error"])
+        self._assert_axi_only(axi["help"], "notify startup failure")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh-axi notify`."])
+
+    def test_plain_sandesh_thread_missing_message_hint_still_names_sandesh(self):
+        axi = self._refusal(
+            _SANDESH, ["--format", "toon", "--project", "Demo", "thread", "--id", "999", "--as", "a"],
+            "thread",
+        )
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain thread refusal")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh thread`."])
+
+    def test_plain_sandesh_send_refusal_hint_still_names_sandesh(self):
+        axi = self._refusal(
+            _SANDESH,
+            ["--format", "toon", "--project", "Demo", "send", "--from", "Mainline - Demo",
+             "--to", "b", "--subject", "s", "--body", "x"],
+            "send",
+        )
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain send refusal")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh send`."])
+
+    def test_plain_sandesh_notify_startup_failure_hint_still_names_sandesh(self):
+        axi = self._refusal(
+            _SANDESH, ["--format", "toon", "notify", "--to", "Mainline - Demo", "--timeout", "1"],
+            "notify",
+        )
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain notify startup failure")
+        self.assertEqual(axi["help"], ["Resolve the reported error, then retry `sandesh notify`."])
+
+
+# A command-style reference to plain `sandesh`: `sandesh <verb>`, `sandesh --flag`,
+# `sandesh fetch` — not `sandesh-axi`, not `sandesh.db`, not a bare `sandesh` name.
+_PLAIN_SANDESH_COMMAND = re.compile(r"(?<![\w.-])sandesh [\w<\[-]")
+
+
+class SandeshAxiHelpTextTest(_CliSubprocessCase):
+    """§S2 — the `--help` epilogs name the command that was run, and under
+    `sandesh-axi` say TOON is the default; plain `sandesh --help` is unchanged."""
+
+    def _help(self, script, argv):
+        result = self._run(script, argv)
+        self.assertEqual(result.returncode, 0, f"out={result.stdout!r} err={result.stderr!r}")
+        return result.stdout, " ".join(result.stdout.split())
+
+    def _assert_axi_help(self, argv, where):
+        raw, flat = self._help(self._axi_script(), argv)
+        self.assertIsNone(
+            _PLAIN_SANDESH_COMMAND.search(flat),
+            f"{where}: names a plain `sandesh <verb>` command\n{raw}",
+        )
+        for line in raw.splitlines():
+            if _PLAIN_SANDESH.search(line) and "sandesh.db" not in line:
+                self.assertIn("human", line, f"{where}: plain `sandesh` outside the human pointer: {line!r}")
+        self.assertIn("default toon", flat, f"{where}: must say TOON is the default\n{raw}")
+        self.assertNotIn("default human", flat, f"{where}: must not say human is the default\n{raw}")
+        return raw, flat
+
+    def test_sandesh_axi_help_names_sandesh_axi_and_says_toon_by_default(self):
+        raw, flat = self._assert_axi_help(["--help"], "sandesh-axi --help")
+        self.assertIn("sandesh-axi <verb> --help", flat)
+        self.assertRegex(raw, r"human[^\n]*`sandesh`|`sandesh`[^\n]*human",
+                         "the human-use pointer must name plain `sandesh`")
+
+    def test_sandesh_axi_notify_help_names_sandesh_axi_and_says_toon_by_default(self):
+        _raw, flat = self._assert_axi_help(["notify", "--help"], "sandesh-axi notify --help")
+        self.assertIn("`sandesh-axi fetch`", flat)
+
+    def test_plain_sandesh_help_is_unchanged(self):
+        raw, flat = self._help(_SANDESH, ["--help"])
+        self.assertNotIn("sandesh-axi", raw)
+        self.assertIn("  sandesh <verb> --help        the per-verb reference", raw)
+        self.assertIn(
+            "  --format {human,toon,json}   before or after the verb, or $SANDESH_FORMAT;\n"
+            "                               default human. toon/json print one AXI envelope\n",
+            raw,
+        )
+        self.assertIn("overrides $SANDESH_FORMAT; default human", flat)
+
+    def test_plain_sandesh_notify_help_is_unchanged(self):
+        raw, flat = self._help(_SANDESH, ["notify", "--help"])
+        self.assertNotIn("sandesh-axi", raw)
+        self.assertIn("mail arrived   new 'to' mail is waiting — resume and `sandesh fetch`.\n", raw)
+        self.assertIn("overrides $SANDESH_FORMAT; default human", flat)
+
 
 if __name__ == "__main__":
     unittest.main()
