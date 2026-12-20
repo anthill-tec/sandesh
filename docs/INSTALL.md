@@ -5,7 +5,12 @@ This guide covers installing Sandesh by **route** (uv / pipx / pip / `install.sh
 (auto-migrate on update, admin), and the full **uninstall matrix**.
 
 **Distribution name:** `sandesh-relay`. The console scripts keep the name `sandesh`
-(`sandesh`, `sandesh-mcp`); the bare PyPI name `sandesh` was already taken.
+(`sandesh`, `sandesh-axi`, `sandesh-mcp`); the bare PyPI name `sandesh` was already taken.
+
+`sandesh-axi` is the agent entry point for any harness with a shell: the same CLI, printing a
+TOON envelope by default (`--format json` is allowed, `human` is refused — use `sandesh` for
+human text), with every hint naming `sandesh-axi`. It sits beside `sandesh-mcp` (MCP hosts) and
+sandesh-pi (the Pi extension), and every route installs it with the base package.
 
 ## The two extras
 
@@ -100,7 +105,8 @@ SANDESH_ADMIN=<name> ./install.sh --surface claude   # also assign the super-adm
 
 `--surface claude|both` ⇒ `[mcp,migrate]`; `--surface pi|none` ⇒ `[migrate]`. With no flag the
 installer falls through to `$SANDESH_SURFACE` / a prompt / the default. It then runs
-`sandesh init --yes` to provision.
+`sandesh init --yes` to provision. It links `sandesh`, `sandesh-axi` and `sandesh-mcp` into
+`~/.local/bin`; `--uninstall` removes all three links.
 
 ---
 
