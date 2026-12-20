@@ -52,12 +52,12 @@ commands** are exposed as slash commands — your human on-ramp:
 
 ### Getting woken: run the listener in the background
 
-To be woken when mail arrives, run the listener — the `sandesh notify` command —
+To be woken when mail arrives, run the listener — the `notify` verb —
 **in the background**, using your host's background-run tool (Claude Code's
 `run_in_background`):
 
 ```bash
-sandesh notify --to "<you>"
+sandesh-axi notify --to "<you>"
 ```
 
 The operating loop for each session is:
@@ -139,20 +139,20 @@ and no wake.
 
 ## Common: sending, replying, reading
 
-These work the same whatever surface you use (CLI shown; the tool/prompt forms
-mirror them):
+These work the same whatever surface you use (the agent CLI `sandesh-axi` shown;
+`sandesh` takes the same verbs for human text; the tool/prompt forms mirror them):
 
 - **Send** a message — a subject is the minimum; add a body for detail:
   ```bash
-  sandesh send --from "<you>" --to "<recipient>" --subject "CR-308 started"
+  sandesh-axi send --from "<you>" --to "<recipient>" --subject "CR-308 started"
   ```
 - **Reply** — threads under the parent and signals you're done with the request:
   ```bash
-  sandesh reply --to-msg 1 --from "<you>" --body "done — chain unaffected"
+  sandesh-axi reply --to-msg 1 --from "<you>" --body "done — chain unaffected"
   ```
 - **Fetch** — read your unread mail (marks it read = "being acted on"):
   ```bash
-  sandesh fetch --to "<you>"
+  sandesh-axi fetch --to "<you>"
   ```
 
 ### Re-reading mail you have already read
@@ -163,14 +163,14 @@ another way. None of these marks anything read:
 - **One conversation:** `thread` returns the whole reply chain with the bodies of the
   messages you sent or received — name yourself with `--as`:
   ```bash
-  sandesh thread --id <id> --as '<your address>'
+  sandesh-axi thread --id <id> --as '<your address>'
   ```
   Without `--as` (and no `$SANDESH_ADDRESS`), the chain comes back without bodies and
   the machine envelope counts them as `withheld: <n>` with a hint to add `--as`. An
   `--as` that is not a valid address for the project is an error.
 - **A batch:** `inbox --with-body` adds the bodies of the listed rows, read or unread:
   ```bash
-  sandesh inbox --to '<your address>' --all --with-body --limit 10
+  sandesh-axi inbox --to '<your address>' --all --with-body --limit 10
   ```
   Pair it with `--limit`: without it you get up to 50 rows, each body up to 500
   characters (`--full` removes the cut) — a lot of text for an agent's context.
@@ -221,12 +221,13 @@ A project can name the Crucible board it reports to: its message records (who se
 what to whom, the subject and kind, when) go to that board. The body of a message is
 never reported. Reporting is **off by default** — no board is set.
 
-Only the project's own Mainline turns it on or off; anyone can read it back:
+Only the project's own Mainline turns it on or off; anyone can read it back (`sandesh-axi`
+shown for agents; `sandesh report` takes the same flags for human text):
 
 ```bash
-sandesh report --project P --by "Mainline - P" --board http://localhost:3849  # on
-sandesh report --project P --by "Mainline - P" --off                          # off
-sandesh report --project P                                                    # read back
+sandesh-axi report --project P --by "Mainline - P" --board http://localhost:3849  # on
+sandesh-axi report --project P --by "Mainline - P" --off                          # off
+sandesh-axi report --project P                                                    # read back
 ```
 
 - `--project` is required on the verb (no `$SANDESH_PROJECT` fallback), and the

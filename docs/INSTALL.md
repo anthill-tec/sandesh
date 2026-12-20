@@ -136,7 +136,8 @@ pip install --user 'sandesh-relay[migrate]'  # pip  — no [mcp], venv/--user on
 sandesh init
 ```
 
-> Pi requires a ≥ 0.2.0 CLI session; the extension gates on it. See
+> sandesh-pi requires CLI ≥ 0.5.0 (older CLIs get a warning and no wake watcher); upgrade
+> both together (see **Upgrade matrix**). See
 > [`integrations/pi/README.md`](../integrations/pi/README.md) for installing the extension itself.
 
 ---
@@ -172,15 +173,39 @@ prerequisite bootstrap for uv/pipx themselves), **or** use `install.sh` (needs o
 
 ## Managing the install
 
-- **Update:** re-run the route's install (`uv tool install …`, `pipx install …`, `./install.sh …`).
-  On an existing store the **migration runs automatically** (`install.sh` / `sandesh init` apply
-  pending migrations) — this is why `[migrate]` is required on a persistent install. A schema-behind
-  store with no `[migrate]` extra aborts loudly rather than running on a stale schema.
+- **Update:** use the route's command in the **Upgrade matrix** below. On an existing store the
+  **migration runs automatically** on the first `sandesh` / `sandesh-axi` call after the upgrade
+  (and `install.sh` / `sandesh init` apply it too) — this is why `[migrate]` is required on a
+  persistent install. A schema-behind store with no `[migrate]` extra aborts loudly rather than
+  running on a stale schema.
 - **Verify:** `sandesh init --check` — a read-only probe that confirms the store is provisioned and
   reports the admin, changing nothing.
 - **Admin:** the Sandesh super-admin is assigned **only at provisioning** (`sandesh init --admin <name>`
   or `$SANDESH_ADMIN` via `install.sh`). There is deliberately no CLI/MCP surface to change it; a
   different-name re-assign is refused.
+
+---
+
+## Upgrade matrix
+
+Upgrade the CLI (`sandesh`, `sandesh-axi`, `sandesh-mcp` — one package, `sandesh-relay`) by the
+route you installed it with, and the Pi extension with it: sandesh-pi needs the matching CLI.
+
+| route | upgrade command |
+|---|---|
+| uv | `uv tool upgrade sandesh-relay` (keeps the extras you installed) |
+| pipx | `pipx upgrade sandesh-relay` |
+| pip | `pip install --upgrade 'sandesh-relay[migrate]'` (add `mcp` to the extras if you use it) |
+| `install.sh` | `git pull`, then re-run `./install.sh` with the same `--surface` |
+| uvx (Pi on demand) | `uvx --refresh --from 'sandesh-relay[migrate]' sandesh --version` (fetches the newest release into uv's cache) |
+| Pi extension | `pi update --extension npm:@anthill-tec/sandesh-pi` (a bare `pi update` updates pi only) |
+
+Then verify:
+
+```bash
+sandesh --version && sandesh-axi --version   # both print the new version
+sandesh init --check                         # store provisioned and migrated, admin set
+```
 
 ---
 
