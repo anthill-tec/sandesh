@@ -101,6 +101,9 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
 - **Docs pins**: `docs.test.ts`'s "names the raised 0.4.2 minimum CLI version" pins (README and
   the USER_GUIDE Pi section) name `0.5.0`.
 
+- **`uvx_provision.test.ts` "AC3-regression-a"** (owner ruling, 2026-12-20, found in cycle
+  281): its too-old notice pin names `0.5.0` instead of `0.4.2`.
+
 Any other existing test that needs an edit is escalated.
 
 ## Estimated size
