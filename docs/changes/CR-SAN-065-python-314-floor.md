@@ -7,7 +7,7 @@
 **Wave:** 22 · **Release:** 0.6.0
 
 **Status:** Pre-review: none — no trigger (2 points; no contract, hook or other project's
-surface; its gap analysis needed no ruling).
+surface; its gap analysis needed no ruling). Spec approved by the owner, 2026-12-21.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
