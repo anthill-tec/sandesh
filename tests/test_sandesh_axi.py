@@ -22,15 +22,20 @@ if _REPO_ROOT not in sys.path:
 
 import tests._store_guard  # noqa: E402,F401,I001 — real-store guard (CR-SAN-049): first non-bootstrap import
 
+import contextlib  # noqa: E402
 import importlib.metadata  # noqa: E402
+import io  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 import unittest  # noqa: E402
+from unittest import mock  # noqa: E402
 
 from sandesh import _toon  # noqa: E402
+from sandesh import cli  # noqa: E402
+from sandesh import sandesh_db as sdb  # noqa: E402
 
 _BIN_DIR = os.path.dirname(sys.executable)
 _SANDESH = os.path.join(_BIN_DIR, "sandesh")
@@ -38,6 +43,40 @@ _SANDESH_AXI = os.path.join(_BIN_DIR, "sandesh-axi")
 
 # `sandesh` as a whole word — not the `sandesh-axi` command, not `sandesh_db`.
 _PLAIN_SANDESH = re.compile(r"(?<![\w-])sandesh(?![\w-])")
+# The `sandesh-axi` command as a whole word.
+_AXI_WORD = re.compile(r"(?<![\w-])sandesh-axi(?![\w-])")
+
+
+def assert_hints_name_sandesh_axi(tc, helps, where):
+    """AC3: `help[]` names `sandesh-axi`; no entry has `sandesh --` or starts `sandesh `."""
+    tc.assertIsInstance(helps, list, f"{where}: help[] must be a list; got {helps!r}")
+    tc.assertTrue(
+        any(_AXI_WORD.search(h) for h in helps),
+        f"{where}: help[] must name `sandesh-axi`; got {helps!r}",
+    )
+    for h in helps:
+        tc.assertNotIn(
+            "sandesh --", h,
+            f"{where}: a help[] entry under sandesh-axi names plain `sandesh --`: {h!r}",
+        )
+        tc.assertFalse(
+            h.startswith("sandesh "),
+            f"{where}: a help[] entry under sandesh-axi starts with plain `sandesh `: {h!r}",
+        )
+
+
+def assert_hints_name_plain_sandesh(tc, helps, where):
+    """AC3: under plain `sandesh`, `help[]` names `sandesh` and never `sandesh-axi`."""
+    tc.assertIsInstance(helps, list, f"{where}: help[] must be a list; got {helps!r}")
+    tc.assertTrue(
+        any(_PLAIN_SANDESH.search(h) for h in helps),
+        f"{where}: help[] under plain sandesh must name `sandesh`; got {helps!r}",
+    )
+    for h in helps:
+        tc.assertNotIn(
+            "sandesh-axi", h,
+            f"{where}: a help[] entry under plain sandesh names `sandesh-axi`: {h!r}",
+        )
 
 
 class _CliSubprocessCase(unittest.TestCase):
@@ -199,6 +238,173 @@ class SandeshAxiVersionAndPlainSandeshTest(_CliSubprocessCase):
         self.assertEqual(result.returncode, 0, f"out={result.stdout!r} err={result.stderr!r}")
         self.assertEqual(result.stdout, "addressbook (Demo): empty\n")
         self.assertNotIn("axi:", result.stdout)
+
+
+class SandeshAxiHintsTest(_CliSubprocessCase):
+    """AC3 / §S2 — under `sandesh-axi` every hint names `sandesh-axi`; under
+    `sandesh --format toon` the same hints still name `sandesh`."""
+
+    _IDENTITY = {"SANDESH_PROJECT": "Demo", "SANDESH_ADDRESS": "Mainline - Demo"}
+
+    def setUp(self):
+        super().setUp()
+        self.axi = self._axi_script()
+        self._setup_demo()
+
+    # --- under sandesh-axi -------------------------------------------------
+
+    def test_home_view_help_names_sandesh_axi(self):
+        result = self._run(self.axi, [], env=self._IDENTITY)
+        self.assertEqual(result.returncode, 0, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertEqual(axi["verb"], "status")
+        self.assertIs(axi["ok"], True)
+        assert_hints_name_sandesh_axi(self, axi["help"], "home view")
+        self.assertEqual(axi["help"], [
+            "sandesh-axi --project Demo fetch --to <addr>",
+            "sandesh-axi --project Demo notify --to <addr>",
+        ])
+
+    def test_home_view_without_identity_usage_help_names_sandesh_axi(self):
+        result = self._run(self.axi, [])
+        self.assertEqual(result.returncode, 2, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertEqual(axi["verb"], "status")
+        self.assertIs(axi["ok"], False)
+        self.assertIn("the home view needs your identity", axi["error"])
+        assert_hints_name_sandesh_axi(self, axi["help"], "home-view usage error")
+        self.assertEqual(axi["help"], ["sandesh-axi status --help"])
+
+    def test_unknown_flag_usage_error_help_names_sandesh_axi(self):
+        result = self._run(self.axi, ["--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(result.returncode, 2, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertIs(axi["ok"], False)
+        self.assertEqual(axi["error"], "unrecognized arguments: --bogus")
+        assert_hints_name_sandesh_axi(self, axi["help"], "unknown-flag usage error")
+        self.assertIn("sandesh-axi --help", axi["help"])
+        self.assertEqual(len(axi["help"]), 2, f"--help plus the global synopsis; got {axi['help']!r}")
+
+    def test_unknown_project_refusal_help_names_sandesh_axi(self):
+        result = self._run(self.axi, ["--project", "Nope", "inbox", "--to", "Mainline - Nope"])
+        self.assertEqual(result.returncode, 1, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertEqual(axi["verb"], "inbox")
+        self.assertIs(axi["ok"], False)
+        self.assertIn("unknown project 'Nope'", axi["error"])
+        assert_hints_name_sandesh_axi(self, axi["help"], "unknown-project refusal")
+        self.assertEqual(len(axi["help"]), 1, f"one hint, naming `projects`; got {axi['help']!r}")
+        self.assertTrue(
+            axi["help"][0].startswith("sandesh-axi projects"),
+            f"the refusal's hint must be `sandesh-axi projects …`; got {axi['help']!r}",
+        )
+
+    def test_help_usage_line_names_sandesh_axi(self):
+        result = self._run(self.axi, ["--help"])
+        self.assertEqual(result.returncode, 0, f"out={result.stdout!r} err={result.stderr!r}")
+        self.assertTrue(
+            result.stdout.startswith("usage: sandesh-axi "),
+            f"the usage line must name sandesh-axi; got {result.stdout[:120]!r}",
+        )
+        self.assertFalse(result.stdout.startswith("usage: sandesh "))
+
+    # --- under plain sandesh --format toon: unchanged ------------------------
+
+    def test_plain_sandesh_home_view_help_still_names_sandesh(self):
+        result = self._run(_SANDESH, ["--format", "toon"], env=self._IDENTITY)
+        self.assertEqual(result.returncode, 0, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertEqual(axi["verb"], "status")
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain home view")
+        self.assertEqual(axi["help"], [
+            "sandesh --project Demo fetch --to <addr>",
+            "sandesh --project Demo notify --to <addr>",
+        ])
+
+    def test_plain_sandesh_unknown_flag_usage_error_help_still_names_sandesh(self):
+        result = self._run(_SANDESH, ["--format", "toon", "--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(result.returncode, 2, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertIs(axi["ok"], False)
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain unknown-flag usage error")
+        self.assertIn("sandesh --help", axi["help"])
+
+    def test_plain_sandesh_unknown_project_refusal_help_still_names_sandesh(self):
+        result = self._run(
+            _SANDESH, ["--format", "toon", "--project", "Nope", "inbox", "--to", "Mainline - Nope"],
+        )
+        self.assertEqual(result.returncode, 1, f"out={result.stdout!r} err={result.stderr!r}")
+        axi = self._decode_toon(result)
+        self.assertIs(axi["ok"], False)
+        assert_hints_name_plain_sandesh(self, axi["help"], "plain unknown-project refusal")
+        self.assertTrue(axi["help"][0].startswith("sandesh projects"), f"got {axi['help']!r}")
+
+
+class SandeshAxiHintsInProcessTest(unittest.TestCase):
+    """§S2 in-process — the CLI's hint builders, driven through `cli.axi_main`
+    and `cli.main`, name the command that ran; running `sandesh-axi` leaves no
+    program name behind for a later plain `sandesh` call in the same process."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="sandesh-axi-inproc-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SANDESH_")}
+        env["XDG_DATA_HOME"] = self.tmp
+        patcher = mock.patch.dict(os.environ, env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sdb.setup("Demo")
+
+    def _call(self, entry, argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env or {}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = entry(argv)
+            except SystemExit as exc:
+                rc = exc.code
+        self.assertTrue(
+            out.getvalue().startswith("axi:"),
+            f"expected a TOON envelope; got out={out.getvalue()!r} err={err.getvalue()!r}",
+        )
+        return rc, _toon.decode(out.getvalue())["axi"]
+
+    def _plain_toon(self, argv, env=None):
+        return self._call(cli.main, ["--format", "toon", *argv], env)
+
+    def test_axi_main_home_view_templates_name_sandesh_axi(self):
+        rc, axi = self._call(cli.axi_main, [], {"SANDESH_PROJECT": "Demo",
+                                                "SANDESH_ADDRESS": "Mainline - Demo"})
+        self.assertEqual(rc, 0)
+        self.assertEqual(axi["help"], [
+            "sandesh-axi --project Demo fetch --to <addr>",
+            "sandesh-axi --project Demo notify --to <addr>",
+        ])
+
+    def test_axi_main_usage_and_refusal_hints_name_sandesh_axi(self):
+        rc, axi = self._call(cli.axi_main, ["--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(rc, 2)
+        assert_hints_name_sandesh_axi(self, axi["help"], "in-process unknown-flag usage error")
+        rc, axi = self._call(cli.axi_main, ["--project", "Nope", "inbox", "--to", "Mainline - Nope"])
+        self.assertEqual(rc, 1)
+        assert_hints_name_sandesh_axi(self, axi["help"], "in-process unknown-project refusal")
+
+    def test_plain_main_after_axi_main_still_names_sandesh(self):
+        identity = {"SANDESH_PROJECT": "Demo", "SANDESH_ADDRESS": "Mainline - Demo"}
+        self._call(cli.axi_main, [], identity)
+        self._call(cli.axi_main, ["--project", "Nope", "inbox", "--to", "Mainline - Nope"])
+        rc, axi = self._plain_toon([], identity)
+        self.assertEqual(rc, 0)
+        self.assertEqual(axi["help"], [
+            "sandesh --project Demo fetch --to <addr>",
+            "sandesh --project Demo notify --to <addr>",
+        ])
+        rc, axi = self._plain_toon(["--project", "Nope", "inbox", "--to", "Mainline - Nope"])
+        self.assertEqual(rc, 1)
+        assert_hints_name_plain_sandesh(self, axi["help"], "in-process plain refusal after axi")
+        rc, axi = self._plain_toon(["--project", "Demo", "addressbook", "--bogus"])
+        self.assertEqual(rc, 2)
+        assert_hints_name_plain_sandesh(self, axi["help"], "in-process plain usage after axi")
 
 
 if __name__ == "__main__":
