@@ -28,8 +28,14 @@ Run via the crucible:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import re
 import unittest
 
@@ -127,8 +133,6 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file absent — see SnapshotSyncGateExistsTest")
         self._text = _read_workflow()
 
     def test_gate_not_exclusively_behind_release_guard(self):
@@ -231,8 +235,6 @@ class SnapshotSyncGateMigrateExtraTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file absent — see SnapshotSyncGateExistsTest")
         self._text = _read_workflow()
 
     def test_workflow_installs_migrate_extra(self):
@@ -268,8 +270,6 @@ class SnapshotSyncGateStoreSeedTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file absent — see SnapshotSyncGateExistsTest")
         self._text = _read_workflow()
 
     def test_workflow_references_sandesh_setup(self):
@@ -325,8 +325,6 @@ class SnapshotSyncGateComparisonMechanismTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file absent — see SnapshotSyncGateExistsTest")
         self._text = _read_workflow()
 
     def test_gate_uses_a_comparison_command(self):
@@ -417,8 +415,6 @@ class CommittedSnapshotFileExistsTest(unittest.TestCase):
         """
         import json
 
-        if not os.path.isfile(_SNAPSHOT_PATH):
-            self.skipTest("current-schema.json missing — see test_current_schema_json_exists_in_repo")
         with open(_SNAPSHOT_PATH, encoding="utf-8") as fh:
             content = fh.read()
         try:
@@ -446,8 +442,6 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file absent — see SnapshotSyncGateExistsTest")
         with open(_WORKFLOW_PATH, encoding="utf-8") as fh:
             self._text = fh.read()
 

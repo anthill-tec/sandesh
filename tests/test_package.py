@@ -13,8 +13,15 @@ mcp_server pulls in `mcp`.
   python-crucible.py test --tests tests.test_package --agent CR-SAN-008-C0-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import unittest
 
 
@@ -28,22 +35,22 @@ class PackageImportableTest(unittest.TestCase):
 
     def test_sandesh_cli_submodule_importable(self):
         """AC1: `from sandesh import cli` succeeds."""
-        from sandesh import cli  # noqa: F401
+        from sandesh import cli
         self.assertIsNotNone(cli)
 
     def test_sandesh_sandesh_db_submodule_importable(self):
         """AC1: `from sandesh import sandesh_db` succeeds."""
-        from sandesh import sandesh_db  # noqa: F401
+        from sandesh import sandesh_db
         self.assertIsNotNone(sandesh_db)
 
     def test_sandesh_notify_submodule_importable(self):
         """AC1: `from sandesh import notify` succeeds."""
-        from sandesh import notify  # noqa: F401
+        from sandesh import notify
         self.assertIsNotNone(notify)
 
     def test_sandesh_mcp_server_submodule_importable(self):
         """AC1: `from sandesh import mcp_server` succeeds."""
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
         self.assertIsNotNone(mcp_server)
 
 

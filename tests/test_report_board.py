@@ -20,12 +20,19 @@ not lean on the read function under test. Every test runs against its own temp s
 (``TempStore`` sets ``XDG_DATA_HOME``).
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap  # noqa: E401, E702, I001
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import unittest
 
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
+from sandesh import sandesh_db as s
+from tests._store_guard import TempStore
 
 PROJECT = "Demo"
 OTHER = "Other"

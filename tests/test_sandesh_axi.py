@@ -16,26 +16,28 @@ skips), telling the developer to re-install the dev venv.
 import os
 import sys
 
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)  # repo root — CR-SAN-049 guard bootstrap
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 
-import tests._store_guard  # noqa: E402,F401,I001 — real-store guard (CR-SAN-049): first non-bootstrap import
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
 
-import contextlib  # noqa: E402
-import importlib.metadata  # noqa: E402
-import io  # noqa: E402
-import json  # noqa: E402
-import re  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-import tempfile  # noqa: E402
-import unittest  # noqa: E402
-from unittest import mock  # noqa: E402
+import contextlib
+import importlib.metadata
+import io
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
 
-from sandesh import _toon  # noqa: E402
-from sandesh import cli  # noqa: E402
-from sandesh import sandesh_db as sdb  # noqa: E402
+from sandesh import (
+    _toon,
+    cli,
+)
+from sandesh import sandesh_db as sdb
 
 _BIN_DIR = os.path.dirname(sys.executable)
 _SANDESH = os.path.join(_BIN_DIR, "sandesh")

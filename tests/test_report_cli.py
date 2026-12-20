@@ -28,21 +28,21 @@ CLI that answers without writing is caught. Every CLI subprocess gets the test's
 import os
 import sys
 
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 
 # isort: off
-import tests._store_guard  # noqa: E402,F401 — real-store guard (CR-SAN-049): the first non-bootstrap import
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 # isort: on
 
-import subprocess  # noqa: E402
-import unittest  # noqa: E402
-import unittest.mock  # noqa: E402
+import subprocess
+import unittest
+import unittest.mock
 
-from sandesh import _toon  # noqa: E402
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
+from sandesh import _toon
+from sandesh import sandesh_db as s
+from tests._store_guard import TempStore
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable

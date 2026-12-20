@@ -27,10 +27,15 @@ Run targeted:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import re
 import shutil
 import subprocess
 import tarfile
@@ -71,8 +76,6 @@ class WorkflowExistsTest(unittest.TestCase):
 
     def test_workflow_file_is_non_empty(self):
         """AC1: the workflow file must be non-empty (a real YAML doc, not a placeholder)."""
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet (see test_workflow_file_exists)")
         text = _read_workflow()
         self.assertGreater(
             len(text.strip()),
@@ -85,8 +88,6 @@ class WorkflowTriggersTest(unittest.TestCase):
     """AC1 (triggers) + AC4 — the workflow must have the correct on: triggers."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_on_release_published_trigger(self):
@@ -137,8 +138,6 @@ class PublishPyPIJobTest(unittest.TestCase):
     """AC2 — the publish-pypi job must use OIDC trusted publishing (no API token)."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_publish_pypi_job_exists(self):
@@ -230,8 +229,6 @@ class PublishTestPyPIJobTest(unittest.TestCase):
     """AC2b — a publish-testpypi job must exist, gated to workflow_dispatch."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_publish_testpypi_job_exists(self):
@@ -276,8 +273,6 @@ class BuildJobFetchDepthTest(unittest.TestCase):
     """AC5 — the build-pypi job's checkout step must use fetch-depth: 0."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_build_job_checkout_fetch_depth_zero(self):
@@ -311,9 +306,32 @@ class BuildValidationTest(unittest.TestCase):
         shutil.rmtree(self._tmpdir, ignore_errors=True)
 
     def _run_build(self):
-        """Run `python -m build --outdir <tmpdir> <repo_root>` and return CompletedProcess."""
+        """Run `python -m build --no-isolation --outdir <tmpdir> <repo_root>`.
+
+        `--no-isolation` builds with the backend already in the project venv
+        (`hatchling`, `hatch-vcs` and `build` come with the `[dev]` extra), so
+        the build never pip-installs anything from an index. A venv missing
+        any of them fails the test here, naming the install that provides
+        them; it never falls back to the network.
+        """
+        probe = subprocess.run(
+            [_VENV_PYTHON, "-c", "import build, hatchling, hatch_vcs"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if probe.returncode != 0:
+            self.fail(
+                "the offline wheel build needs `build`, `hatchling` and "
+                f"`hatch-vcs` in the project venv ({_VENV_PYTHON}); install "
+                "them with: pip install -e '.[dev]'\n"
+                f"stderr: {probe.stderr[-2000:]}"
+            )
         return subprocess.run(
-            [_VENV_PYTHON, "-m", "build", "--outdir", self._tmpdir, _REPO_ROOT],
+            [
+                _VENV_PYTHON, "-m", "build", "--no-isolation",
+                "--outdir", self._tmpdir, _REPO_ROOT,
+            ],
             capture_output=True,
             text=True,
             timeout=300,

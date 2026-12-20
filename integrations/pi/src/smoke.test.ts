@@ -276,6 +276,7 @@ function getTool(tools: Map<string, CapturedTool>, name: string): CapturedTool {
 // Suite 1: --version smoke check (DRIFT-2: loose assertion)
 // ---------------------------------------------------------------------------
 
+// Skip reason: no real-binary smoke binary ($SANDESH_BIN, .venv, PATH) answers `--version`.
 describe.skipIf(!sandeshAvailable)("sandesh --version smoke (AC5)", () => {
   test("sandesh --version exits 0 and prints a parseable version string", () => {
     const r = spawnSync(SMOKE_BIN, ["--version"], { encoding: "utf-8", env: probeEnv });
@@ -290,6 +291,7 @@ describe.skipIf(!sandeshAvailable)("sandesh --version smoke (AC5)", () => {
 // setup → register (Mainline + Track 1) → send → fetch (DRIFT-3, DRIFT-4)
 // ---------------------------------------------------------------------------
 
+// Skip reason: no smoke binary answers, or it lacks `--format` (every verb tool sends `--format toon`).
 describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
   "sandesh shim round-trip via real pi.exec: setup→register→send→fetch (AC5)",
   () => {
@@ -361,15 +363,12 @@ describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
 // ---------------------------------------------------------------------------
 // Suite 3 (CR-SAN-048 AC10): $SANDESH_BIN override.
 //
-// RED today: resolveSandesh() ignores $SANDESH_BIN entirely — it always
-// returns the bare "sandesh" (PATH) name (or the uvx fallback). With
-// $SANDESH_BIN pointed at the resolved smoke binary, pi.exec is still called
-// with cmd === "sandesh" instead of the resolved path, so the first
-// assertion fails; and since PATH's `sandesh` (0.3.6) doesn't understand
-// `--format` (which runSandeshText always adds), the second test's call
-// throws instead of returning a decodable envelope.
+// Guards the regression where resolveSandesh() ignores $SANDESH_BIN and
+// calls pi.exec with the bare "sandesh" (PATH) name instead of the resolved
+// smoke binary.
 // ---------------------------------------------------------------------------
 
+// Skip reason: no smoke binary answers, or it lacks `--format` (every verb tool sends `--format toon`).
 describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
   "resolveSandesh honors $SANDESH_BIN (CR-SAN-048 AC10)",
   () => {
@@ -418,13 +417,12 @@ describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
 // Suite 4 (CR-SAN-048 AC10): supervised wake end-to-end against the real
 // binary — start → send → wake → stop, all under 30s.
 //
-// RED today (depends on suite 3's defect): with $SANDESH_BIN unhonored, the
-// notify child spawns as plain "sandesh" (PATH 0.3.6), which rejects
-// `--format toon` immediately — no blocking watcher is ever actually
-// running, so no mail is ever observed and `sendUserMessage` never fires;
-// the 20s poll below times out and the test fails on that account.
+// Guards the regression where the notify child is not spawned from
+// $SANDESH_BIN: no watcher blocks, no mail is observed, `sendUserMessage`
+// never fires, and the 20s poll below times out.
 // ---------------------------------------------------------------------------
 
+// Skip reason: no smoke binary answers, or it lacks `--format` (the notify child sends `--format toon`).
 describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
   "supervised wake end-to-end via the real $SANDESH_BIN binary (CR-SAN-048 AC10)",
   () => {
@@ -565,6 +563,7 @@ function probeHasReport(bin: string): boolean {
 
 const sandeshHasReport = sandeshHasFormat && probeHasReport(SMOKE_BIN);
 
+// Skip reason: no smoke binary with `--format` answers `report --help` with exit 0.
 describe.skipIf(!sandeshHasReport)(
   "sandesh_report via real pi.exec: set → read → clear → read on a fresh project (CR-SAN-058 AC4)",
   () => {

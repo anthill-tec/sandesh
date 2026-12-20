@@ -25,19 +25,25 @@ Expected RED:
       --tests tests.test_project_id_validation --agent CR-SAN-045-C1-RED
 """
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import shutil
 import tempfile
 import unittest
+
+from sandesh import sandesh_db as s
+from sandesh.sandesh_db import ADDRESS_RE
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
-from sandesh.sandesh_db import ADDRESS_RE
 
 REJECTED = ["Model B", "model-b", "2fast", "a.b", "Crucible v2", ""]
 ACCEPTED = ["ModelB", "Nai", "P2", "a_b", "x1"]
@@ -164,8 +170,9 @@ class McpSetupValidationTest(unittest.IsolatedAsyncioTestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     async def test_mcp_setup_rejects_space_named(self):
-        from sandesh import mcp_server
         from mcp.server.fastmcp.exceptions import ToolError
+
+        from sandesh import mcp_server
         with self.assertRaises(ToolError):
             await mcp_server.mcp.call_tool(
                 "sandesh_setup", {"project_id": "Model B"})

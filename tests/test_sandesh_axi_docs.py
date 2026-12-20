@@ -13,9 +13,15 @@ Covers CR-SAN-060 §S4 and AC6. Each pin matches the meaning, not exact prose (m
 removed, whitespace collapsed, lower-cased), inside a window around a ``sandesh-axi`` mention.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # noqa: E401, E702, I001 — repo root, CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import re
 import unittest
 

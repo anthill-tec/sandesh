@@ -20,16 +20,23 @@ Tier note: these tests open loopback sockets (the stub boards), so by the fleet 
 are integration-tier; the project keeps one flat ``tests/`` directory today.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap  # noqa: E401, E702, I001
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import json
 import socket
 import unittest
 import urllib.request
 
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._board_stub import start_board_stub  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
+from sandesh import sandesh_db as s
+from tests._board_stub import start_board_stub
+from tests._store_guard import TempStore
 
 ALPHA, BETA, GAMMA = "Alpha", "Beta", "Gamma"
 ML = {p: f"Mainline - {p}" for p in (ALPHA, BETA, GAMMA)}

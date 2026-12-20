@@ -14,18 +14,23 @@ Covers CR-SAN-056 §S5 and AC6. Each pin looks inside the section the text belon
 matches the meaning, not exact prose (markdown marks removed, whitespace collapsed, lower-cased).
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import os
-import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import re
 import unittest
+
+from sandesh import mcp_server
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import mcp_server  # noqa: E402
 
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
 _CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")

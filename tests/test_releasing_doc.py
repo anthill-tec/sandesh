@@ -23,8 +23,14 @@ Run targeted:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import unittest
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -44,10 +50,6 @@ class ReleasingDocTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Read RELEASING.md once for all assertions."""
-        if not os.path.isfile(_RELEASING_MD_PATH):
-            raise unittest.SkipTest(
-                f"RELEASING.md missing — expected at {_RELEASING_MD_PATH}"
-            )
         cls.text = _read_releasing_md()
 
     # ------------------------------------------------------------------

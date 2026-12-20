@@ -21,12 +21,17 @@ Run via the crucible:
       --tests tests.test_migrate_global --agent red-cr022-c3
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
-import sqlite3
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
+import sqlite3
 import tempfile
 import unittest
 
@@ -269,9 +274,9 @@ class MigrateCliProjectFlagTest(unittest.TestCase):
             # Exit 2 would mean the shared-parent --project broke.
             self.assertNotEqual(
                 exc.code, 2,
-                f"'sandesh --project X migrate' raised SystemExit(2) — "
-                f"the shared-parent --project must still be parseable in the pre-subcommand "
-                f"position so other subcommands (setup, send, …) are unaffected."
+                "'sandesh --project X migrate' raised SystemExit(2) — "
+                "the shared-parent --project must still be parseable in the pre-subcommand "
+                "position so other subcommands (setup, send, …) are unaffected."
             )
 
 
@@ -665,8 +670,6 @@ class MigrateYmlGateNoDumpSchemaProjectTest(unittest.TestCase):
         self._workflow_path = os.path.join(
             _REPO_ROOT, ".github", "workflows", "release.yml"
         )
-        if not os.path.isfile(self._workflow_path):
-            self.skipTest(f"Workflow file not found: {self._workflow_path}")
         with open(self._workflow_path, encoding="utf-8") as fh:
             self._text = fh.read()
 

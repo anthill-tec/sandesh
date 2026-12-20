@@ -28,22 +28,27 @@ under test. Every test runs against its own temp store (``TempStore`` sets
 ``XDG_DATA_HOME`` in ``os.environ``), with the packaged migration chain in use.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import os
-import sqlite3
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import sqlite3
 import tempfile
 import unittest
 import unittest.mock
 
+from sandesh import migrate
+from sandesh import sandesh_db as s
+from tests._store_guard import TempStore
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import migrate  # noqa: E402
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
 
 _PACKAGED_MIGRATIONS_DIR = os.path.join(_REPO_ROOT, "sandesh", "migrations")
 
@@ -205,7 +210,7 @@ def _data(db, only=None):
                 cols = [c for c in cols if c in only[name][0]]
             col_sql = ", ".join(_ident(c) for c in cols)
             # Identifiers cannot be bound; they come from the fixture's sqlite_master.
-            rows = raw.execute(f"SELECT {col_sql} FROM {_ident(name)}").fetchall()  # noqa: S608
+            rows = raw.execute(f"SELECT {col_sql} FROM {_ident(name)}").fetchall()
             snap[name] = (cols, sorted(rows, key=repr))
         bodies = {}
         if "message" in names:
@@ -280,8 +285,8 @@ def _insert(con, table, values):
     # fixture's own (read from its schema above).
     if table not in _FIXTURE_TABLES:
         raise ValueError(f"not a fixture table: {table!r}")
-    sql = f"INSERT INTO {_ident(table)} ({cols}) VALUES ({marks})"  # noqa: S608
-    con.execute(sql, tuple(row.values()))  # noqa: S608
+    sql = f"INSERT INTO {_ident(table)} ({cols}) VALUES ({marks})"
+    con.execute(sql, tuple(row.values()))
 
 
 def _write_ac1_data_raw(db):

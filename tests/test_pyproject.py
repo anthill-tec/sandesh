@@ -14,8 +14,14 @@ Parsed with `tomllib` (Python 3.11+ stdlib; the project venv is 3.14).
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
     import tomllib
 except ModuleNotFoundError:
@@ -49,8 +55,6 @@ class ProjectMetadataTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping metadata assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
 
@@ -111,8 +115,6 @@ class ProjectScriptsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping scripts assertions")
         cls.data = _load_pyproject()
         cls.scripts = cls.data.get("project", {}).get("scripts", {})
 
@@ -152,8 +154,6 @@ class OptionalDependenciesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping optional-deps assertions")
         cls.data = _load_pyproject()
         cls.opt_deps = cls.data.get("project", {}).get("optional-dependencies", {})
 
@@ -205,8 +205,6 @@ class HatchVcsVersioningTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping versioning assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
         cls.build_system = cls.data.get("build-system", {})
@@ -280,8 +278,6 @@ class LicenseFilesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping license-files assertions")
         cls.data = _load_pyproject()
         cls.project = cls.data.get("project", {})
 
@@ -329,8 +325,6 @@ class BuildSystemPinnedRequiresTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping build-system pin assertions")
         cls.data = _load_pyproject()
         cls.requires = cls.data.get("build-system", {}).get("requires", [])
 
@@ -406,8 +400,6 @@ class GranularClassifiersTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PYPROJECT_PATH):
-            raise unittest.SkipTest("pyproject.toml missing — skipping classifier assertions")
         cls.data = _load_pyproject()
         cls.classifiers = cls.data.get("project", {}).get("classifiers", [])
 

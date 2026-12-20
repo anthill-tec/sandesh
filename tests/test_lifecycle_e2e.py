@@ -31,14 +31,21 @@ Run via the crucible (uses .venv interpreter):
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
+
+from sandesh import sandesh_db as sdb
 
 # Repo root — resolve from this file's location so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,7 +61,6 @@ _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.execu
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as sdb
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +216,9 @@ class LifecycleE2ECapstoneTest(unittest.TestCase):
             text=True,
         )
         self._watchers.append(proc)
+        for pipe in (proc.stdout, proc.stderr):  # closed after tearDown has reaped it
+            if pipe is not None:
+                self.addCleanup(pipe.close)
         return proc
 
     def _watcher_stdout(self, proc):

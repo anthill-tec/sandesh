@@ -20,20 +20,26 @@ Run via the crucible (uses .venv interpreter):
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
+
+from sandesh import sandesh_db as s
 
 # Repo root — resolve from this file regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +283,7 @@ class SearchBm25OrderingTest(_TempDataHome):
         RED: AttributeError.
         """
         self.assertTrue(
-            hasattr(s, "search") and callable(getattr(s, "search")),
+            hasattr(s, "search") and callable(s.search),
             "sandesh_db.search is not defined or not callable — GREEN must add it",
         )
 
@@ -654,7 +660,7 @@ class ReindexTest(unittest.TestCase):
         RED: AttributeError.
         """
         self.assertTrue(
-            hasattr(s, "reindex") and callable(getattr(s, "reindex")),
+            hasattr(s, "reindex") and callable(s.reindex),
             "sandesh_db.reindex is not defined or not callable",
         )
 
@@ -666,9 +672,9 @@ class ReindexTest(unittest.TestCase):
 
         RED: AttributeError on s.reindex.
         """
-        mid_a, _ = self._seed_raw_message(f"msg a", f"body has {self.TERM_A}")
-        mid_b, _ = self._seed_raw_message(f"msg b", f"body has {self.TERM_B}")
-        mid_c, _ = self._seed_raw_message(f"msg c", f"body has {self.TERM_C}")
+        mid_a, _ = self._seed_raw_message("msg a", f"body has {self.TERM_A}")
+        mid_b, _ = self._seed_raw_message("msg b", f"body has {self.TERM_B}")
+        mid_c, _ = self._seed_raw_message("msg c", f"body has {self.TERM_C}")
 
         # Verify FTS is empty before reindex.
         self.assertEqual(

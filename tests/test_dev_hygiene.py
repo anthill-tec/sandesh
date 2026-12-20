@@ -3,24 +3,27 @@
 import os
 import sys
 
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 
-import tests._store_guard as guard  # noqa: E402,F401
+# isort: off
+import tests._store_guard as guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
 
-import importlib.metadata  # noqa: E402
-import shlex  # noqa: E402
-import subprocess  # noqa: E402
-import tempfile  # noqa: E402
+import importlib.metadata
+import shlex
+import subprocess
+import tempfile
+
 try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-    import tomllib  # noqa: E402
+    import tomllib
 except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]  # noqa: E402
-import unittest  # noqa: E402
+    import tomli as tomllib  # type: ignore[no-redef]
+import unittest
 
-from packaging.requirements import InvalidRequirement, Requirement  # noqa: E402
-from packaging.version import Version  # noqa: E402
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import Version
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _REPRESENTATIVE_FILES = (
     "tests/test_sandesh.py",

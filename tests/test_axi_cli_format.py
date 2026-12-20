@@ -53,27 +53,30 @@ left unmasked).
 ------------------------------------------------------------------------------
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import re
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
+
+from sandesh import _toon
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as sdb
-from sandesh import cli
-from sandesh import _toon
 
 _GOLDEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
 _TS_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
@@ -86,58 +89,6 @@ def _normalize_ts(text):
 def _load_golden(verb):
     with open(os.path.join(_GOLDEN_DIR, f"{verb}.human.txt"), encoding="utf-8") as fh:
         return fh.read()
-
-
-def run_cli(argv, env=None):
-    """Run cli.main(argv) in-process; returns (code, stdout, stderr).
-
-    Handles both ways `main()` signals its outcome:
-      - a plain return value (int, e.g. 0 from cmd_addressbook), and
-      - `SystemExit` (argparse errors -> exit(2); `sys.exit(<int>)`; and the
-        house `sys.exit(f"[sandesh] {msg}")` single-arg idiom used by
-        cmd_register/cmd_unregister/cmd_send/cmd_reply/cmd_thread/cmd_notify
-        on their ValueError/PermissionError/FileNotFoundError paths).
-
-    For the single-arg-string form, CPython's own top-level SystemExit
-    handler (Modules/main.c `handle_system_exit`) prints the string to
-    stderr and exits status 1 -- but that conversion only happens when the
-    exception is left to propagate out of the real process. Since this
-    harness catches SystemExit itself (matching every other CLI test in this
-    repo, e.g. tests/test_lifecycle_cli.py), it reproduces that exact
-    conversion here so "exit code" in these tests means what a real
-    subprocess would report (this is what AC7 means by "the same code as
-    human mode").
-    """
-    prev = {}
-    if env:
-        for k, v in env.items():
-            prev[k] = os.environ.get(k)
-            os.environ[k] = v
-    out_buf, err_buf = io.StringIO(), io.StringIO()
-    try:
-        with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            try:
-                rc = cli.main(argv)
-                if rc is None:
-                    rc = 0
-            except SystemExit as exc:
-                code = exc.code
-                if code is None:
-                    rc = 0
-                elif isinstance(code, int):
-                    rc = code
-                else:
-                    text = str(code)
-                    err_buf.write(text if text.endswith("\n") else text + "\n")
-                    rc = 1
-    finally:
-        if env:
-            for k, v in prev.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-    return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
 # --------------------------------------------------------------------------- #

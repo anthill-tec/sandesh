@@ -19,12 +19,19 @@ Result-shape reference (confirmed via /tmp probes, mcp 1.27.x):
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import shutil
 import tempfile
 import unittest
+
+from sandesh import sandesh_db as sdb
 
 # ---------------------------------------------------------------------------
 # Optional MCP import guard (AC6/AC7) — tests skip gracefully when absent.
@@ -43,7 +50,6 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
 _VENV_PYTHON = os.path.join(_REPO, ".venv", "bin", "python")
 
-from sandesh import sandesh_db as sdb
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +102,7 @@ class T2InMemoryClientServerTest(unittest.IsolatedAsyncioTestCase):
     async def test_ac1_list_tools_contains_the_original_nine_tools(self):
         """AC1 (CR-SAN-005) — session.list_tools() includes the original 9 tool names."""
         # Import here so collection still works when HAS_MCP is False at module level
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
 
         async with create_connected_server_and_client_session(mcp_server.mcp) as session:
             list_result = await session.list_tools()
@@ -122,7 +128,7 @@ class T2InMemoryClientServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ac2_addressbook_matches_seeded_db_state(self):
         """AC2 — sandesh_addressbook via ClientSession returns the seeded addressbook."""
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
 
         # Seed via the library directly (same XDG_DATA_HOME)
         store = sdb.setup(self.PROJ)
@@ -155,7 +161,7 @@ class T2InMemoryClientServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ac2_send_then_fetch_round_trip(self):
         """AC2 — sandesh_send via ClientSession; the message is fetchable by the recipient."""
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
 
         # Seed addressbook via library
         store = sdb.setup(self.PROJ)
@@ -201,7 +207,7 @@ class T2InMemoryClientServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ac3_register_malformed_address_returns_error_result(self):
         """AC3 — sandesh_register with a malformed address: client receives isError=True."""
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
 
         # Ensure the project store exists so the error is about the address, not setup
         sdb.setup(self.PROJ)
@@ -234,7 +240,7 @@ class T2InMemoryClientServerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ac2_cc_recipient_stays_unread_after_to_reads(self):
         """AC2 bound — after the 'to' recipient fetches, cc recipient is still unread."""
-        from sandesh import mcp_server  # noqa: F401
+        from sandesh import mcp_server
 
         # Three-address scenario: sender -> to + cc
         SENDER = "Track 1 - E2EMemory"
@@ -952,7 +958,7 @@ class T5SubprocessStdioSearchFilterTest(unittest.IsolatedAsyncioTestCase):
                 # p2_id in both; all p1_ids only in unfiltered.
                 self.assertIn(
                     self.p2_id, unfiltered_ids,
-                    f"p2_id must be in unfiltered inbox",
+                    "p2_id must be in unfiltered inbox",
                 )
                 for p1_mid in self.p1_ids:
                     self.assertIn(

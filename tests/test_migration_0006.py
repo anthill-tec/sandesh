@@ -25,25 +25,30 @@ them, runs none); the packaged chain is then put back in use. Every test runs
 against its own temp store (``TempStore`` sets ``XDG_DATA_HOME``).
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap  # noqa: E401, E702, I001
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
 import unittest.mock
 
+from sandesh import migrate
+from sandesh import sandesh_db as s
+from tests._migrate_helpers import rollback_until
+from tests._store_guard import TempStore
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import migrate  # noqa: E402
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._migrate_helpers import rollback_until  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
 
 _PACKAGED_MIGRATIONS_DIR = os.path.join(_REPO_ROOT, "sandesh", "migrations")
 _SNAPSHOT_PATH = os.path.join(_REPO_ROOT, "sandesh", "schema", "current-schema.json")
