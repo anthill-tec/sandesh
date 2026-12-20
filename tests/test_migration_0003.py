@@ -23,6 +23,7 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspa
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -402,7 +403,7 @@ class Migration0003AddressProjectBackfillTest(_TempDataHome):
         )
 
         # Step 4: insert two legacy rows directly (kind column survives rollback).
-        with sqlite3.connect(self._db) as con:
+        with closing(sqlite3.connect(self._db)) as con, con:
             con.execute(
                 "INSERT INTO address (address, kind) VALUES (?, ?)",
                 ("Mainline - Demo", "mainline"),
@@ -524,7 +525,7 @@ class Migration0003RollbackTest(_TempDataHome):
         self._apply(self._pid, self._dh)
         self._db = self._db_path(self._pid, self._dh)
         # Insert two address rows directly (avoid relying on register() for the fixture).
-        with sqlite3.connect(self._db) as con:
+        with closing(sqlite3.connect(self._db)) as con, con:
             con.execute(
                 "INSERT INTO address (address, kind) VALUES (?, ?)",
                 ("Mainline - RollbackTest", "mainline"),

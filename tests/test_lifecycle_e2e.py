@@ -210,6 +210,9 @@ class LifecycleE2ECapstoneTest(unittest.TestCase):
             text=True,
         )
         self._watchers.append(proc)
+        for pipe in (proc.stdout, proc.stderr):  # closed after tearDown has reaped it
+            if pipe is not None:
+                self.addCleanup(pipe.close)
         return proc
 
     def _watcher_stdout(self, proc):

@@ -35,6 +35,7 @@ import json
 import os
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -610,7 +611,7 @@ class Migration0004LegacyFixturePreservedRowsTest(_TempDataHome):
 
         # Step 4: seed a project row with state='active' and an address row into
         # the pre-0004 store (direct SQL — avoids register() for fixture isolation).
-        with sqlite3.connect(self._db) as con:
+        with closing(sqlite3.connect(self._db)) as con, con:
             # project table already has P1 from setup(); we add a second one directly.
             con.execute(
                 "INSERT OR IGNORE INTO project (project_id, state) VALUES (?, 'active')",
@@ -749,7 +750,7 @@ class Migration0004RollbackTest(_TempDataHome):
         self._db = self._db_path(self._dh)
 
         # Seed a project row and an address row for preservation checks.
-        with sqlite3.connect(self._db) as con:
+        with closing(sqlite3.connect(self._db)) as con, con:
             con.execute(
                 "INSERT OR IGNORE INTO project (project_id, state) VALUES (?,?)",
                 ("Rollback_P", "active"),
@@ -761,7 +762,7 @@ class Migration0004RollbackTest(_TempDataHome):
             con.commit()
 
         # Seed xproj columns + an admin row so rollback has something to remove.
-        with sqlite3.connect(self._db) as con:
+        with closing(sqlite3.connect(self._db)) as con, con:
             con.execute(
                 "UPDATE project SET xproj_granted_at='2026-01-01', xproj_granted_by='ops' "
                 "WHERE project_id=?",

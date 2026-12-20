@@ -218,6 +218,9 @@ class UnregisterCliIntegrationTest(unittest.TestCase):
             env=env or self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         self._procs.append(proc)
+        for pipe in (proc.stdout, proc.stderr):  # closed after tearDown has reaped it
+            if pipe is not None:
+                self.addCleanup(pipe.close)
         return proc
 
     def _reap(self, proc, timeout=10):

@@ -72,7 +72,8 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
     # AC5 — _ctx falls back to $SANDESH_PROJECT
     def test_ctx_falls_back_to_env(self):
         os.environ["SANDESH_PROJECT"] = PROJ
-        project, store, _con = mcp_server._ctx(None)
+        project, store, con = mcp_server._ctx(None)
+        self.addCleanup(con.close)
         self.assertEqual(project, PROJ)
         self.assertEqual(store, sdb.store_dir(PROJ))
 

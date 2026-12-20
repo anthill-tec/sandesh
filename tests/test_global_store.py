@@ -28,6 +28,7 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspa
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -658,7 +659,7 @@ class ListProjectsTrackerTest(_GlobalTempDataHome):
         os.makedirs(stray_dir, exist_ok=True)
         # Also create a sandesh.db inside to fool the old scan
         stray_db = os.path.join(stray_dir, "sandesh.db")
-        with sqlite3.connect(stray_db) as c:
+        with closing(sqlite3.connect(stray_db)) as c, c:
             c.execute("CREATE TABLE IF NOT EXISTS dummy (id INTEGER)")
         # Ensure the global DB is provisioned (so list_projects has somewhere to read from)
         sandesh_db.setup("RealProject")
