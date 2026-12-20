@@ -72,7 +72,7 @@ The owner's rulings for any agent working here. They bind as written.
 
 ### What it is
 
-`@anthill-tec/sandesh-pi` is a TypeScript Pi extension. It exposes Sandesh as 16 native
+`@anthill-tec/sandesh-pi` is a TypeScript Pi extension. It exposes Sandesh as 17 native
 Pi tools plus the `/sandesh-watcher` command. It publishes four source files:
 
 | file | role |
