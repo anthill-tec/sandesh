@@ -54,5 +54,43 @@ class ReadmeLinksWorkOnPyPITest(unittest.TestCase):
         self.assertEqual(_targets(sample), ["https://x"])
 
 
+def _readme():
+    with open(_README, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _section(text, heading):
+    """The body of the first `## <heading>` section (up to the next `## `)."""
+    m = re.search(rf"^## {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    return m.group(1) if m else ""
+
+
+class ReadmeNamesTheTwoAgentEntryPointsTest(unittest.TestCase):
+    """CR-SAN-064 §S2 / AC2: agents have two entry points over two protocols."""
+
+    def test_names_sandesh_axi_and_its_protocol(self):
+        flat = " ".join(_readme().split()).lower()
+        self.assertRegex(flat, r"sandesh-axi[^.]{0,200}\b(axi|toon)\b",
+                         "README must say sandesh-axi speaks AXI envelopes (TOON)")
+
+    def test_names_sandesh_mcp_and_its_protocol(self):
+        flat = " ".join(_readme().split()).lower()
+        self.assertRegex(flat, r"sandesh-mcp[^.]{0,200}\b(mcp server|json-rpc|stdio)\b",
+                         "README must say sandesh-mcp is an MCP server (JSON-RPC over stdio)")
+
+    def test_says_there_are_two_agent_entry_points(self):
+        flat = " ".join(_readme().split()).lower()
+        self.assertRegex(flat, r"\btwo agent entry points\b",
+                         "README must state plainly that agents have two entry points")
+
+    def test_use_examples_run_sandesh_axi_including_report(self):
+        use = _section(_readme(), "Use")
+        self.assertTrue(use, "README must have a '## Use' section")
+        self.assertIn("sandesh-axi --project Atlas send", use)
+        self.assertIn("sandesh-axi report --project Atlas", use)
+        self.assertNotRegex(use, r"(?m)^sandesh (--project|setup|report)\b",
+                            "the Use examples must not run plain `sandesh` for agent verbs")
+
+
 if __name__ == "__main__":
     unittest.main()
