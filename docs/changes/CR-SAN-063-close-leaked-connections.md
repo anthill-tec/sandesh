@@ -6,7 +6,7 @@
 **Labels:** migrate, notify, resources
 **Wave:** 20 · **Release:** 0.5.0
 
-**Status:** Pre-review: none — no trigger (2 points; it touches no contract, hook or other
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: none — no trigger (2 points; it touches no contract, hook or other
 project's surface; its gap analysis needed no ruling). Spec approved by the owner, 2026-12-20.
 
 **Author:** Antony John

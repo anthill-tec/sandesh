@@ -190,12 +190,15 @@ def rollback():
     """
     yoyo, _jsonschema = _require_deps()
     backend = _backend()
-    migrations = _read_migrations()
-    to_rollback = backend.to_rollback(migrations)
-    if not to_rollback:
-        return
-    from yoyo.migrations import MigrationList
-    backend.rollback_migrations(MigrationList([to_rollback[0]]))
+    try:
+        migrations = _read_migrations()
+        to_rollback = backend.to_rollback(migrations)
+        if not to_rollback:
+            return
+        from yoyo.migrations import MigrationList
+        backend.rollback_migrations(MigrationList([to_rollback[0]]))
+    finally:
+        backend.connection.close()
 
 
 def status():
@@ -205,8 +208,11 @@ def status():
     table; ``pending_ids`` are those not yet applied — both in migration order.
     """
     backend = _backend()
-    migrations = _read_migrations()
-    pending = {m.id for m in backend.to_apply(migrations)}
+    try:
+        migrations = _read_migrations()
+        pending = {m.id for m in backend.to_apply(migrations)}
+    finally:
+        backend.connection.close()
     applied_ids = [m.id for m in migrations if m.id not in pending]
     pending_ids = [m.id for m in migrations if m.id in pending]
     return applied_ids, pending_ids
