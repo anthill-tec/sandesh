@@ -61,11 +61,10 @@ $XDG_DATA_HOME/sandesh/                           (default ~/.local/share/sandes
 commands keep the name `sandesh`; `sandesh` was taken on PyPI). The bare install is the
 stdlib-only CLI + `notify`; the `[mcp]` extra adds the MCP server.
 
-Sandesh is **CLI + a chosen agent surface**: `sandesh-axi`, the agent entry point for any
-harness with a shell (the same CLI, TOON by default, `--format json` allowed, `human` refused —
-use `sandesh` for human text; every hint names `sandesh-axi`), beside `sandesh-mcp` (MCP hosts)
-and sandesh-pi (Pi). The full per-route × per-surface walkthrough — install → `sandesh init`
-→ manage (auto-migrate, admin) → uninstall, plus the uninstall matrix — lives in the guide:
+**Two agent entry points, two protocols:** `sandesh-axi` — a shell command answering in AXI
+envelopes (TOON by default, `--format json` allowed), for any harness with a shell; and
+`sandesh-mcp` — an MCP server (JSON-RPC over stdio), for MCP hosts. Pi uses sandesh-pi; humans
+use `sandesh`. Install, upgrade, manage and uninstall, per route, are in the guide:
 
 ➡ **[Install & uninstall guide](https://github.com/anthill-tec/sandesh/blob/main/docs/INSTALL.md)**
 
