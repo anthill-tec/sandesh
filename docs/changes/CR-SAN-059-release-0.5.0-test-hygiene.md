@@ -7,7 +7,8 @@
 **Wave:** 20 · **Release:** 0.5.0
 
 **Status:** Pre-review: none — no trigger (test-only; no contract, hook or other project's
-surface; its gap analysis needed no ruling). Re-scored 2 → 3 (the deferred notes below).
+surface; its gap analysis needed no ruling). Re-scored 2 → 3 (the deferred notes below). Spec approved by the owner,
+2026-12-20.
 
 **Author:** Antony John
 **Co-author:** Vidushi-Sandesh (Mainline — Sandesh)
