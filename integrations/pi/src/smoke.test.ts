@@ -26,6 +26,10 @@
  *      binary: `sandesh_notify_start` → a real `sandesh_send` → the
  *      supervisor's `sendUserMessage` fires naming the sent id → `stop` exits
  *      the child (< 30 s total).
+ *   5. (CR-SAN-058 AC4) `sandesh_report` against the real binary: on a freshly
+ *      set-up project it sets the board, reads it back, clears it, and reads
+ *      it back cleared. Skips when the resolved binary does not answer
+ *      `report --help` with exit 0 (a CLI without `report`).
  *
  * Hermetic: every spawn carries a temp $XDG_DATA_HOME; the real data home is
  * never read or written. All temp dirs are removed in the top-level afterAll.
@@ -536,5 +540,107 @@ describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
       },
       30_000,
     );
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Suite 5 (CR-SAN-058 AC4): sandesh_report sets, reads and clears a board
+// against the real CLI. Guarded on `report --help` exiting 0 — a CLI without
+// the `report` verb skips this suite and fails no other.
+// ---------------------------------------------------------------------------
+
+function probeHasReport(bin: string): boolean {
+  try {
+    const r = spawnSync(bin, ["report", "--help"], { encoding: "utf-8" });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+const sandeshHasReport = sandeshHasFormat && probeHasReport(SMOKE_BIN);
+
+describe.skipIf(!sandeshHasReport)(
+  "sandesh_report via real pi.exec: set → read → clear → read on a fresh project (CR-SAN-058 AC4)",
+  () => {
+    const PROJECT_ID = "ReportSmoke";
+    const MAINLINE_ADDR = "Mainline - ReportSmoke";
+    const BOARD = "http://127.0.0.1:9/x";
+
+    let reportTmpDir: string;
+
+    beforeAll(() => {
+      reportTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sandesh-smoke-report-"));
+    });
+
+    afterAll(() => {
+      if (reportTmpDir) fs.rmSync(reportTmpDir, { recursive: true, force: true });
+    });
+
+    test("the tool sets the board, reads it back, clears it and reads it back cleared", async () => {
+      const { realPi, capturedTools, execCalls } = makeRealPi(reportTmpDir, {
+        remapLocalBinary: true,
+      });
+      registerExtension(realPi);
+      const report = getTool(capturedTools, "sandesh_report");
+
+      // a freshly set-up project, with its Mainline registered
+      const setupResult = await callExecute(getTool(capturedTools, "sandesh_setup"), {
+        project_id: PROJECT_ID,
+      });
+      expect(decodeEnvelope(text(setupResult)).ok).toBe(true);
+      const registerResult = await callExecute(getTool(capturedTools, "sandesh_register"), {
+        address: MAINLINE_ADDR,
+        kind: "mainline",
+        project_id: PROJECT_ID,
+      });
+      expect(decodeEnvelope(text(registerResult)).ok).toBe(true);
+
+      // 1. set the board
+      const setEnv = decodeEnvelope(
+        text(await callExecute(report, { project_id: PROJECT_ID, by: MAINLINE_ADDR, board: BOARD })),
+      );
+      expect(setEnv.verb).toBe("report");
+      expect(setEnv.ok).toBe(true);
+      expect(setEnv.fields.project).toBe(PROJECT_ID);
+      expect(setEnv.fields.board).toBe(BOARD);
+      expect(setEnv.fields.result).toBe("set");
+
+      // 2. read it back — a separate CLI process, so the board was persisted
+      const readSetEnv = decodeEnvelope(text(await callExecute(report, { project_id: PROJECT_ID })));
+      expect(readSetEnv.verb).toBe("report");
+      expect(readSetEnv.ok).toBe(true);
+      expect(readSetEnv.fields.board).toBe(BOARD);
+      expect(readSetEnv.fields.result).toBeUndefined();
+
+      // 3. clear it
+      const clearEnv = decodeEnvelope(
+        text(await callExecute(report, { project_id: PROJECT_ID, by: MAINLINE_ADDR, off: true })),
+      );
+      expect(clearEnv.verb).toBe("report");
+      expect(clearEnv.ok).toBe(true);
+      expect(clearEnv.fields.board).toBeNull();
+      expect(clearEnv.fields.result).toBe("cleared");
+
+      // 4. read it back cleared
+      const readClearedEnv = decodeEnvelope(
+        text(await callExecute(report, { project_id: PROJECT_ID })),
+      );
+      expect(readClearedEnv.verb).toBe("report");
+      expect(readClearedEnv.ok).toBe(true);
+      expect(readClearedEnv.fields.board).toBeNull();
+      expect(readClearedEnv.fields.result).toBeUndefined();
+
+      // the real CLI accepted exactly the tool's own argv, each in turn
+      const reportArgv = execCalls
+        .map((c) => c.args)
+        .filter((a) => a.includes("report"));
+      expect(reportArgv).toEqual([
+        ["--format", "toon", "report", "--project", PROJECT_ID, "--by", MAINLINE_ADDR, "--board", BOARD],
+        ["--format", "toon", "report", "--project", PROJECT_ID],
+        ["--format", "toon", "report", "--project", PROJECT_ID, "--by", MAINLINE_ADDR, "--off"],
+        ["--format", "toon", "report", "--project", PROJECT_ID],
+      ]);
+    });
   },
 );
