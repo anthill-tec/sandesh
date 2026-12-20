@@ -135,14 +135,14 @@ def _prescan(argv, flag):
     return value
 
 
-def _prescan_format(argv):
-    """`--format` from argv → $SANDESH_FORMAT → human (unvalidated)."""
-    return _prescan(argv, "--format") or os.environ.get("SANDESH_FORMAT") or "human"
+def _prescan_format(argv, default="human"):
+    """`--format` from argv → $SANDESH_FORMAT → `default` (unvalidated)."""
+    return _prescan(argv, "--format") or os.environ.get("SANDESH_FORMAT") or default
 
 
-def _resolve_format(args):
-    """args.format → $SANDESH_FORMAT → human; an invalid env value exits 2."""
-    fmt = getattr(args, "format", None) or os.environ.get("SANDESH_FORMAT") or "human"
+def _resolve_format(args, default="human"):
+    """args.format → $SANDESH_FORMAT → `default`; an invalid env value exits 2."""
+    fmt = getattr(args, "format", None) or os.environ.get("SANDESH_FORMAT") or default
     if fmt not in axi.FORMATS:
         print(f"{_ERR_PREFIX}invalid $SANDESH_FORMAT {fmt!r} — expected one of: "
               f"{', '.join(axi.FORMATS)}", file=sys.stderr)
@@ -1455,7 +1455,7 @@ AXI_FN = {
 _EMITS_OWN_ENVELOPE = frozenset({"notify"})
 
 
-def build_parser(axi_format="human", axi_context=None):
+def build_parser(axi_format="human", axi_context=None, prog="sandesh"):
     # --project is shared so it works BOTH before and after the subcommand:
     #   sandesh --project X setup    AND    sandesh setup --project X
     # Same SUPPRESS idiom for --format (CR-SAN-047 §S3), on its own parent so the
@@ -1473,7 +1473,7 @@ def build_parser(axi_format="human", axi_context=None):
     # _Parser (and, via argparse's default parser_class=type(parent), every
     # subparser) turns usage errors into an AXI envelope when the pre-scanned
     # format is toon/json; the format/context are stamped on at the end.
-    ap = _Parser(prog="sandesh", parents=[common],
+    ap = _Parser(prog=prog, parents=[common],
                  description="Sandesh messaging CLI (standalone).",
                  formatter_class=argparse.RawDescriptionHelpFormatter,
                  epilog=(
@@ -1487,7 +1487,7 @@ def build_parser(axi_format="human", axi_context=None):
                      "                               agents\" (https://axi.md, https://toonformat.dev)\n"
                      "  sandesh <verb> --help        the per-verb reference"
                  ))
-    ap.add_argument("--version", action="version", version=f"sandesh {__version__}")
+    ap.add_argument("--version", action="version", version=f"{prog} {__version__}")
     # required=False (§S4b): a bare `sandesh` is the machine-mode home view;
     # main() re-creates argparse's "required" error for human mode.
     sub = ap.add_subparsers(dest="cmd", required=False)
@@ -1773,28 +1773,46 @@ def build_parser(axi_format="human", axi_context=None):
     return ap
 
 
-def _parse(argv, pre_fmt, pre_ctx):
+def _parse(argv, pre_fmt, pre_ctx, prog="sandesh", default_format="human"):
     """Build + parse. A missing subcommand in human mode is argparse's usual
     "required" error (unchanged, exit 2); in machine mode it is the home view
     (§S4b), resolved by main(). The parser is a local here so it is released
     as soon as parsing is done."""
-    parser = build_parser(pre_fmt, pre_ctx)
+    parser = build_parser(pre_fmt, pre_ctx, prog=prog)
     args = parser.parse_args(argv)
-    if args.cmd is None and _resolve_format(args) == "human":
+    if args.cmd is None and _resolve_format(args, default_format) == "human":
         parser.error("the following arguments are required: cmd")
     return args
 
 
-def main(argv=None):
+def _human_refused_envelope(prog, context):
+    """The `ok:false` envelope a machine-only entry point (`sandesh-axi`) answers
+    a human format with: `help[]` points at plain `sandesh` for human output."""
+    env = axi.error_envelope(prog, ValueError(
+        f"{prog} speaks machine formats only (toon, json); human output is plain sandesh"),
+        context or {})
+    env.help = ["sandesh <verb> ...   (human output)",
+                f"{prog} [--format {{toon,json}}] <verb> ..."]
+    return env
+
+
+def main(argv=None, prog="sandesh", default_format="human"):
+    """The CLI. `prog` names the command (usage, --version); `default_format`
+    is the format when neither --format nor $SANDESH_FORMAT gives one. A
+    machine default (`sandesh-axi`) refuses `human` with an exit-2 envelope."""
     argv = sys.argv[1:] if argv is None else list(argv)
     # Pre-argparse format resolution so usage errors can be envelopes (§S4b).
-    pre_fmt = _prescan_format(argv)
+    pre_fmt = _prescan_format(argv, default_format)
     pre_ctx = {}
     pre_project = _prescan(argv, "--project") or os.environ.get("SANDESH_PROJECT")
     if pre_project:
         pre_ctx["project"] = pre_project
-    args = _parse(argv, pre_fmt, pre_ctx)
-    fmt = _resolve_format(args)
+    if default_format != "human" and pre_fmt == "human":
+        axi.emit(_human_refused_envelope(prog, pre_ctx), default_format)
+        return 2
+    args = _parse(argv, pre_fmt, pre_ctx, prog=prog, default_format=default_format)
+    fmt = _resolve_format(args, default_format)
+    args.format = fmt                    # later resolutions (notify) see the same format
     if args.cmd is None:                 # machine mode, no subcommand: the home view
         args.cmd, args.fn = "status", cmd_status
     try:
@@ -1814,6 +1832,11 @@ def main(argv=None):
             return 1
     finally:
         _close_connections()
+
+
+def axi_main(argv=None):
+    """`sandesh-axi`: the same CLI, TOON by default, machine formats only."""
+    return main(argv, prog="sandesh-axi", default_format="toon")
 
 
 if __name__ == "__main__":
