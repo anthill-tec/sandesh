@@ -8,7 +8,7 @@ CLI contract:
 
 Subcommands:
     checkpoint          — hotfix/* or release/* only; dispatches
-                          ``gh workflow run publish-pypi.yml --ref <branch>``.
+                          ``gh workflow run release.yml --ref <branch>``.
                           --dry-run: prints that command, does NOT invoke gh.
     finish <X.Y.Z>     — hotfix/* or release/* only; with --dry-run prints
                           the git-flow finish + push commands (never runs them).
@@ -325,10 +325,10 @@ class CheckpointDryRunTest(ReleaseScriptHarness):
 
         stdout = result.stdout
         self.assertIn(
-            "gh workflow run publish-pypi.yml",
+            "gh workflow run release.yml",
             stdout,
             msg=(
-                f"stdout does not contain 'gh workflow run publish-pypi.yml'.\n"
+                f"stdout does not contain 'gh workflow run release.yml'.\n"
                 f"STDOUT:\n{stdout}"
             ),
         )
@@ -380,12 +380,12 @@ class CheckpointDryRunTest(ReleaseScriptHarness):
             self._gh_was_called(),
             msg=(
                 "gh stub was NOT invoked during live checkpoint — "
-                "expected 'gh workflow run publish-pypi.yml --ref hotfix/0.2.2'."
+                "expected 'gh workflow run release.yml --ref hotfix/0.2.2'."
             ),
         )
         calls = self._gh_call_args()
         self.assertTrue(
-            any("publish-pypi.yml" in c and "hotfix/0.2.2" in c for c in calls),
+            any("release.yml" in c and "hotfix/0.2.2" in c for c in calls),
             msg=(
                 f"gh stub was called but not with the expected args.\n"
                 f"Recorded calls: {calls}"

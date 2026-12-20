@@ -1,13 +1,15 @@
-"""test_publish_npm_workflow.py — CR-SAN-034 §S3 / AC4 contract for publish-npm.yml.
+"""test_publish_npm_workflow.py — CR-SAN-034 §S3 / AC4 contract for release.yml.
 
-Asserts the YAML structure and content of ``.github/workflows/publish-npm.yml``
+Asserts the YAML structure and content of ``.github/workflows/release.yml``
 against AC4: the ``publish-npm`` job must have the same v*-tag-on-main guard step
-(ref-regex + merge-base) before ``npm publish``, and must NOT contain a
-``create-release`` job (that job lives only in ``publish-pypi.yml``).
+(ref-regex + merge-base) before ``npm publish``, and the ``create-release`` job
+must not be duplicated (``release.yml`` holds exactly one, shared by the PyPI and
+npm publishes through the one ``release: published`` event).
 
 Tests 1–3 FAIL at RED because the guard step has not been added yet.
-Test 4 is a preserve-check (no create-release job — correct already); it
-passes at RED to confirm the structural invariant is already satisfied.
+Test 4 is a preserve-check (exactly one create-release job, none inside the
+publish-npm job); it passes at RED to confirm the structural invariant is
+already satisfied.
 Test 5 is a preserve-check (existing release-event gating is still present);
 it also passes at RED.
 
@@ -34,7 +36,7 @@ import unittest
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_TESTS_DIR)
 _WORKFLOW_PATH = os.path.join(
-    _REPO_ROOT, ".github", "workflows", "publish-npm.yml"
+    _REPO_ROOT, ".github", "workflows", "release.yml"
 )
 
 # ---------------------------------------------------------------------------
@@ -67,8 +69,8 @@ def _char_index(pattern: str, text: str, flags: int = 0) -> int:
 
 
 class PublishNpmGuardParityTest(unittest.TestCase):
-    """AC4 — publish-npm.yml's publish-npm job must have the same v*-tag guard
-    step before npm publish; no create-release job is duplicated there.
+    """AC4 — release.yml's publish-npm job must have the same v*-tag guard
+    step before npm publish; the create-release job is not duplicated.
     """
 
     @classmethod
@@ -77,15 +79,15 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         cls.lines = _normalised_lines(cls.raw)
         # Extract just the publish-npm job section for scoped assertions.
         # The job section starts at 'publish-npm:' and ends at the next top-level
-        # job key (dry-run:) or end of file — whichever comes first.
+        # job key or end of file — whichever comes first.
         idx_job_start = _char_index(r"^\s{2}publish-npm\s*:", cls.raw, re.MULTILINE)
-        idx_dry_run = _char_index(r"^\s{2}dry-run\s*:", cls.raw, re.MULTILINE)
         if idx_job_start == -1:
             cls.job_section = ""
-        elif idx_dry_run != -1 and idx_dry_run > idx_job_start:
-            cls.job_section = cls.raw[idx_job_start:idx_dry_run]
         else:
-            cls.job_section = cls.raw[idx_job_start:]
+            nxt = re.compile(r"^ {2}[A-Za-z0-9_-]+ *: *$", re.MULTILINE).search(
+                cls.raw, idx_job_start + 1)
+            cls.job_section = (cls.raw[idx_job_start:nxt.start()] if nxt
+                               else cls.raw[idx_job_start:])
 
     # -----------------------------------------------------------------------
     # Test 1 — guard step appears BEFORE npm publish (index-ordering)
@@ -104,7 +106,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         self.assertGreater(
             len(self.job_section),
             0,
-            "Could not locate the 'publish-npm:' job in publish-npm.yml.",
+            "Could not locate the 'publish-npm:' job in release.yml.",
         )
 
         # 'npm publish' (without --dry-run) must exist in the job section.
@@ -134,7 +136,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         self.assertLess(
             idx_guard,
             idx_npm_publish,
-            "In publish-npm.yml's publish-npm job, the guard "
+            "In release.yml's publish-npm job, the guard "
             "('git merge-base --is-ancestor') must appear BEFORE 'npm publish'; "
             f"guard at index {idx_guard}, npm publish at index {idx_npm_publish}.",
         )
@@ -155,7 +157,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         self.assertGreater(
             len(self.job_section),
             0,
-            "Could not locate the 'publish-npm:' job in publish-npm.yml.",
+            "Could not locate the 'publish-npm:' job in release.yml.",
         )
 
         # The regex literal (or a close variant) must appear in the job section.
@@ -168,7 +170,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         )
         self.assertTrue(
             found,
-            "publish-npm.yml publish-npm guard step must assert that the ref "
+            "release.yml publish-npm guard step must assert that the ref "
             r"matches '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' (no rc/dev suffix); "
             "the regex literal was not found in the publish-npm job section. "
             "Current file only has the version-sync step (package.json comparison), "
@@ -194,7 +196,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         self.assertGreater(
             len(self.job_section),
             0,
-            "Could not locate the 'publish-npm:' job in publish-npm.yml.",
+            "Could not locate the 'publish-npm:' job in release.yml.",
         )
 
         # (a) fetch origin main
@@ -206,7 +208,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         )
         self.assertTrue(
             has_fetch,
-            "publish-npm.yml publish-npm guard step must fetch origin/main "
+            "release.yml publish-npm guard step must fetch origin/main "
             "(e.g. 'git fetch --no-tags origin main') before the merge-base check; "
             "no such fetch found in the publish-npm job section.",
         )
@@ -217,45 +219,51 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         )
         self.assertTrue(
             has_merge_base,
-            "publish-npm.yml publish-npm guard step must call "
+            "release.yml publish-npm guard step must call "
             "'git merge-base --is-ancestor' to verify the tagged commit "
             "is an ancestor of origin/main before npm publish; "
             "no such command found in the publish-npm job section.",
         )
 
     # -----------------------------------------------------------------------
-    # Test 4 — NO create-release job in publish-npm.yml (preserve-check)
+    # Test 4 — create-release is NOT duplicated (preserve-check)
     # -----------------------------------------------------------------------
 
     def test_no_create_release_job_in_publish_npm(self):
-        """AC4: publish-npm.yml must NOT contain a 'create-release' job.
+        """AC4: release.yml must define the 'create-release' job exactly once,
+        and never inside the publish-npm job.
 
-        The single create-release job lives only in publish-pypi.yml; it serves
-        both workflows via the shared 'release: published' event.  Duplicating it
-        here would double-create the GitHub Release.
+        The single create-release job serves both the PyPI and the npm publish
+        through the shared 'release: published' event.  Duplicating it would
+        double-create the GitHub Release.
 
-        This assertion is a preserve-check — it should PASS at RED (the job is
-        correctly absent) and must remain passing through GREEN.
+        This assertion is a preserve-check — it should PASS at RED (no
+        duplicate exists) and must remain passing through GREEN.
         """
         # A job key appears as 'create-release:' at the jobs-map level (indented
         # with 2 spaces in standard GitHub Actions YAML).
+        self.assertEqual(
+            self.lines.count("create-release:"),
+            1,
+            "release.yml must define the 'create-release:' job exactly once; "
+            "a duplicate would double-create the GitHub Release.",
+        )
         self.assertNotIn(
             "create-release:",
-            self.lines,
-            "publish-npm.yml must NOT define a 'create-release:' job; "
-            "that job belongs exclusively to publish-pypi.yml. "
-            "Found 'create-release:' in publish-npm.yml — remove it.",
+            _normalised_lines(self.job_section),
+            "release.yml's publish-npm job must NOT contain 'create-release:' — "
+            "the shared Release is created by the one create-release job.",
         )
 
         # Belt-and-suspenders: also check the raw text for the job key pattern.
-        has_create_release_job = bool(
-            re.search(r"^\s{2}create-release\s*:", self.raw, re.MULTILINE)
+        create_release_jobs = re.findall(
+            r"^ {2}create-release *:", self.raw, re.MULTILINE
         )
-        self.assertFalse(
-            has_create_release_job,
-            "publish-npm.yml must NOT define a 'create-release:' job key at the "
-            "jobs level; found one in the raw file. Remove it — the shared Release "
-            "is created by publish-pypi.yml's create-release job.",
+        self.assertEqual(
+            len(create_release_jobs),
+            1,
+            "release.yml must define exactly one 'create-release:' job key at "
+            f"the jobs level; found {len(create_release_jobs)}.",
         )
 
     # -----------------------------------------------------------------------
@@ -274,7 +282,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         self.assertGreater(
             len(self.job_section),
             0,
-            "Could not locate the 'publish-npm:' job in publish-npm.yml.",
+            "Could not locate the 'publish-npm:' job in release.yml.",
         )
 
         found = bool(
@@ -285,7 +293,7 @@ class PublishNpmGuardParityTest(unittest.TestCase):
         )
         self.assertTrue(
             found,
-            "publish-npm.yml publish-npm job must still have the job-level "
+            "release.yml publish-npm job must still have the job-level "
             "``if: github.event_name == 'release'`` condition; it has been "
             "removed or corrupted. The guard step is additive — it must not "
             "replace the existing event-type gate.",

@@ -208,7 +208,7 @@ class ReleasingDocTest(unittest.TestCase):
     def test_branch_guard_documented(self):
         """AC8 (positive): RELEASING.md must document the publish branch guard.
 
-        The publish-pypi.yml workflow (C2) guards the publish job so it only
+        The release.yml workflow (C2) guards the publish job so it only
         fires when the triggering commit is reachable from main (merge-base
         check or vX.Y.Z tag on main). This prevents a tag pushed to a non-main
         branch from accidentally triggering a PyPI publish.

@@ -1,7 +1,7 @@
 /**
- * CR-SAN-021 Cycle C — RED: publish-npm.yml workflow assertions (AC1 + AC4 Arm B)
+ * CR-SAN-021 Cycle C — RED: release.yml workflow assertions (AC1 + AC4 Arm B)
  *
- * Asserts structural properties of .github/workflows/publish-npm.yml via
+ * Asserts structural properties of .github/workflows/release.yml via
  * Bun.YAML.parse (available in Bun 1.3.14).
  *
  * Path anchor (DRIFT-3 convention): resolved from import.meta.dir (integrations/pi/src)
@@ -42,7 +42,7 @@ import { resolve } from "path";
 // ---------------------------------------------------------------------------
 
 const PKG_DIR = resolve(import.meta.dir, "..");                                    // integrations/pi
-const WF_PATH = resolve(PKG_DIR, "..", "..", ".github", "workflows", "publish-npm.yml");
+const WF_PATH = resolve(PKG_DIR, "..", "..", ".github", "workflows", "release.yml");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -73,12 +73,14 @@ function allJobs(): Array<[string, any]> {
   return Object.entries(wf.jobs as Record<string, unknown>);
 }
 
-// Find the publish job — the one with an `if` that references a release event
+// Find the npm publish job — release.yml holds every release job, so the npm
+// publish job is the `publish-npm` job, and its `if` references a release event
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function findPublishJob(): [string, any] | undefined {
-  return allJobs().find(([, job]) => {
+  return allJobs().find(([name, job]) => {
     const ifExpr: string = (job as { if?: string }).if ?? "";
-    return ifExpr.includes("release") || ifExpr.includes("github.event_name");
+    return name === "publish-npm" &&
+      (ifExpr.includes("release") || ifExpr.includes("github.event_name"));
   });
 }
 
@@ -112,11 +114,11 @@ function allStepUses(): string[] {
 // §1 — File existence (the primary RED gate)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — file existence (AC1)", () => {
-  test("workflow file exists at .github/workflows/publish-npm.yml", () => {
+describe("release.yml — file existence (AC1)", () => {
+  test("workflow file exists at .github/workflows/release.yml", () => {
     expect(
       fileExists,
-      `Expected ${WF_PATH} to exist — create the publish-npm.yml workflow file`,
+      `Expected ${WF_PATH} to exist — create the release.yml workflow file`,
     ).toBe(true);
   });
 });
@@ -125,7 +127,7 @@ describe("publish-npm.yml — file existence (AC1)", () => {
 // §2 — Trigger assertions (AC1)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — triggers (AC1)", () => {
+describe("release.yml — triggers (AC1)", () => {
   test('on.release.types includes "published"', () => {
     expect(fileExists).toBe(true);
     const types: string[] = wf?.on?.release?.types ?? [];
@@ -153,7 +155,7 @@ describe("publish-npm.yml — triggers (AC1)", () => {
 // §3 — Publish job: release-gated + OIDC (AC1)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — publish job: release-gated + OIDC (AC1)", () => {
+describe("release.yml — publish job: release-gated + OIDC (AC1)", () => {
   test("a job with if: referencing github.event_name == 'release' exists (release-gated publish)", () => {
     expect(fileExists).toBe(true);
     const releaseJob = allJobs().find(([, job]) => {
@@ -219,7 +221,7 @@ describe("publish-npm.yml — publish job: release-gated + OIDC (AC1)", () => {
 // §4 — npm upgrade + publish steps (AC1)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — npm upgrade + publish steps (AC1)", () => {
+describe("release.yml — npm upgrade + publish steps (AC1)", () => {
   test('a step runs "npm install -g npm@latest" (npm ≥ 11.5.1 required for OIDC)', () => {
     expect(fileExists).toBe(true);
     const runs = allStepRuns();
@@ -252,7 +254,7 @@ describe("publish-npm.yml — npm upgrade + publish steps (AC1)", () => {
 // §5 — Runtimes: both bun and node must be set up (AC1)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — runtimes: bun + node (AC1)", () => {
+describe("release.yml — runtimes: bun + node (AC1)", () => {
   test("oven-sh/setup-bun action is present (bun runtime for bun test + prepublishOnly)", () => {
     expect(fileExists).toBe(true);
     const uses = allStepUses();
@@ -284,7 +286,7 @@ describe("publish-npm.yml — runtimes: bun + node (AC1)", () => {
 // §6 — Build-check steps (AC1): tsc, bun test, npm pack --dry-run
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — build-check steps (AC1)", () => {
+describe("release.yml — build-check steps (AC1)", () => {
   test("tsc --noEmit appears (type-check step)", () => {
     expect(fileExists).toBe(true);
     const found = allStepRuns().some((r) => r.includes("tsc --noEmit"));
@@ -317,7 +319,7 @@ describe("publish-npm.yml — build-check steps (AC1)", () => {
 // §7 — workflow_dispatch dry-run path (AC1)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — workflow_dispatch dry-run path (AC1)", () => {
+describe("release.yml — workflow_dispatch dry-run path (AC1)", () => {
   test("a dry-run step exists (npm publish --dry-run or npm pack) gated to workflow_dispatch", () => {
     expect(fileExists).toBe(true);
     // The dry-run step may be in a separate job gated to workflow_dispatch
@@ -336,7 +338,7 @@ describe("publish-npm.yml — workflow_dispatch dry-run path (AC1)", () => {
 // §8 — AC4 Arm B: release-tag version-equality check (AC4)
 // ---------------------------------------------------------------------------
 
-describe("publish-npm.yml — AC4 Arm B: release-tag version check (AC4)", () => {
+describe("release.yml — AC4 Arm B: release-tag version check (AC4)", () => {
   test("a step references github.ref_name (or github.event.release.tag_name) for version resolution", () => {
     expect(fileExists).toBe(true);
     const hasRefName =

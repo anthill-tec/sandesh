@@ -1,6 +1,6 @@
 """test_ci_migration_gate.py — RED tests for CR-SAN-018 Cycle 2.
 
-Asserts that `.github/workflows/publish-pypi.yml` contains a snapshot-sync
+Asserts that `.github/workflows/release.yml` contains a snapshot-sync
 gate step (AC4 / §S2 / DEC-1) that:
 
   1. Runs on the build/check path (release / pull_request / push: develop) —
@@ -20,7 +20,7 @@ re.search checks against the raw workflow file text, exactly as the established
 pattern in test_publish_workflow.py.
 
 All tests in this file FAIL at RED because the gate step does not yet exist in
-publish-pypi.yml.
+release.yml.
 
 Run via the crucible:
   python3 ~/.claude/scripts/python-crucible.py test \\
@@ -38,7 +38,7 @@ import unittest
 # ---------------------------------------------------------------------------
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_TESTS_DIR)
-_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "publish-pypi.yml")
+_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "release.yml")
 _SNAPSHOT_PATH = os.path.join(_REPO_ROOT, "sandesh", "schema", "current-schema.json")
 
 
@@ -77,7 +77,7 @@ class SnapshotSyncGateExistsTest(unittest.TestCase):
         self.assertIn(
             "migrate --dump-schema",
             self._text,
-            "publish-pypi.yml must contain 'migrate --dump-schema' — the snapshot-sync "
+            "release.yml must contain 'migrate --dump-schema' — the snapshot-sync "
             "gate step (§S2 / AC4) has not been added yet.\n"
             "GREEN must add a step that runs `sandesh migrate --dump-schema` and compares "
             "its output to the committed sandesh/schema/current-schema.json.",
@@ -91,7 +91,7 @@ class SnapshotSyncGateExistsTest(unittest.TestCase):
         self.assertIn(
             "current-schema.json",
             self._text,
-            "publish-pypi.yml must reference 'current-schema.json' — the snapshot-sync "
+            "release.yml must reference 'current-schema.json' — the snapshot-sync "
             "gate must compare the live dump against the committed snapshot file "
             "(sandesh/schema/current-schema.json).  Step not present at RED.",
         )
@@ -104,7 +104,7 @@ class SnapshotSyncGateExistsTest(unittest.TestCase):
         self.assertIn(
             "migrate --all",
             self._text,
-            "publish-pypi.yml must contain 'migrate --all' — the gate step must seed "
+            "release.yml must contain 'migrate --all' — the gate step must seed "
             "a temp store and apply all migrations before dumping the schema (§S2 / AC4).",
         )
 
@@ -112,13 +112,13 @@ class SnapshotSyncGateExistsTest(unittest.TestCase):
 class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
     """AC4 §S2: the gate must run on the build/check path, NOT only on publish.
 
-    The `build` job already triggers on release, pull_request, and push: develop.
+    The `build-pypi` job already triggers on release, pull_request, and push: develop.
     The gate step must live in or be reachable from that job — NOT behind an
     `if: github.event_name == 'release'` guard that skips it on PRs / develop pushes.
 
     Strategy: assert that the gate step (identified by `migrate --dump-schema`) does
     NOT appear ONLY inside a publish-gated job.  Practically: the step must exist in
-    the `build` job (the only un-gated job), or in a dedicated un-gated job that is
+    the `build-pypi` job (the only un-gated job), or in a dedicated un-gated job that is
     NOT the `publish-pypi` / `publish-testpypi` jobs.
 
     Text-mode heuristic: confirm that `migrate --dump-schema` appears in the file AND
@@ -135,7 +135,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
         """The gate must not be locked to release-only events.
 
         Fails at RED because `migrate --dump-schema` is absent entirely.
-        When GREEN adds it, it must land in the `build` job (or an equivalent
+        When GREEN adds it, it must land in the `build-pypi` job (or an equivalent
         un-gated job), so this test verifies the step is reachable on PRs too.
 
         Heuristic: if `migrate --dump-schema` is present in the workflow text,
@@ -147,7 +147,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
         Concretely: assert that the string `migrate --dump-schema` appears in
         the file AND that the only `if:` guard for the whole job that contains it
         is NOT an exclusive release guard.  A simpler proxy: verify that
-        `migrate --dump-schema` is present in the `build` job section (i.e.
+        `migrate --dump-schema` is present in the `build-pypi` job section (i.e.
         before the `publish-pypi:` job key), OR that no release-only `if:` gate
         appears in the same text block as `migrate --dump-schema`.
         """
@@ -157,7 +157,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
         self.assertIn(
             "migrate --dump-schema",
             text,
-            "publish-pypi.yml: `migrate --dump-schema` not found — gate step absent (RED).",
+            "release.yml: `migrate --dump-schema` not found — gate step absent (RED).",
         )
         # Secondary: the fragment between the start of the file and the first
         # occurrence of `migrate --dump-schema` must NOT contain an exclusive
@@ -174,7 +174,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
         # The test passes as long as there's no release-only guard immediately
         # enclosing the step (i.e. no job-level if: == 'release' before the dump).
         # At RED the whole step is absent so dump_pos==-1 → assertIn above fires first.
-        # At GREEN the step must be in the `build` job (no if: guard), so this check
+        # At GREEN the step must be in the `build-pypi` job (no if: guard), so this check
         # ensures it isn't accidentally moved into publish-pypi.
         if dump_pos >= 0:
             # Confirm the step is in the section BEFORE the publish-pypi job header.
@@ -183,7 +183,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
                 self.assertLess(
                     dump_pos,
                     publish_pypi_job_pos,
-                    "publish-pypi.yml: `migrate --dump-schema` appears AFTER the "
+                    "release.yml: `migrate --dump-schema` appears AFTER the "
                     "'publish-pypi:' job header — the gate step must be in the `build` "
                     "job (or another un-gated job) so it runs on pull_request and "
                     "push: develop, not only on release (§S2 / AC4).",
@@ -194,20 +194,20 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
 
         This is pre-existing behaviour — confirmed by WorkflowTriggersTest in
         test_publish_workflow.py.  Restated here as the context for the gate.
-        The gate lives in the `build` job which runs on pull_request already;
+        The gate lives in the `build-pypi` job which runs on pull_request already;
         this test confirms that contract hasn't been broken.
         """
         self.assertIn(
             "pull_request",
             self._text,
-            "publish-pypi.yml: 'pull_request' trigger missing — the build job "
+            "release.yml: 'pull_request' trigger missing — the build-pypi job "
             "(and the gate step) must run on pull_request events (§S2 / AC4).",
         )
 
     def test_build_job_trigger_includes_push_develop(self):
         """The workflow must trigger on push to develop (the ongoing dev gate).
 
-        The gate in the `build` job runs on this trigger, catching a stale
+        The gate in the `build-pypi` job runs on this trigger, catching a stale
         snapshot on every develop push before a release can be cut.
         """
         text = self._text
@@ -217,7 +217,7 @@ class SnapshotSyncGateRunsOnBuildPathTest(unittest.TestCase):
         )
         self.assertTrue(
             has_develop_push,
-            "publish-pypi.yml: no 'push:' trigger referencing 'develop' found — "
+            "release.yml: no 'push:' trigger referencing 'develop' found — "
             "the snapshot-sync gate must run on push to develop as well (§S2 / AC4).",
         )
 
@@ -253,7 +253,7 @@ class SnapshotSyncGateMigrateExtraTest(unittest.TestCase):
         )
         self.assertTrue(
             has_migrate_extra,
-            "publish-pypi.yml must install the [migrate] extra before running the "
+            "release.yml must install the [migrate] extra before running the "
             "snapshot-sync gate — neither '.[migrate]' nor 'sandesh-relay[migrate]' "
             "found in the workflow (§S2 / AC4).  Without this, yoyo-migrations and "
             "jsonschema are absent and `migrate --all` / `migrate --dump-schema` fail.",
@@ -280,7 +280,7 @@ class SnapshotSyncGateStoreSeedTest(unittest.TestCase):
         self.assertIn(
             "sandesh setup",
             self._text,
-            "publish-pypi.yml must call 'sandesh setup' to provision a temp store "
+            "release.yml must call 'sandesh setup' to provision a temp store "
             "before running `migrate --all` and `migrate --dump-schema` (§S2 / AC4).  "
             "Step not present at RED.",
         )
@@ -299,7 +299,7 @@ class SnapshotSyncGateStoreSeedTest(unittest.TestCase):
         )
         self.assertTrue(
             has_xdg or has_temp,
-            "publish-pypi.yml: the snapshot-sync gate must use an isolated temp store "
+            "release.yml: the snapshot-sync gate must use an isolated temp store "
             "(XDG_DATA_HOME set to a temp dir, or a RUNNER_TEMP / mktemp path) so CI "
             "doesn't pollute or read from any real store (§S2 / AC4).  "
             "Neither 'XDG_DATA_HOME' nor a temp-dir reference found in the workflow.",
@@ -340,7 +340,7 @@ class SnapshotSyncGateComparisonMechanismTest(unittest.TestCase):
         # exists) before checking the comparison mechanism.
         if "migrate --dump-schema" not in text or "current-schema.json" not in text:
             self.fail(
-                "publish-pypi.yml: gate step absent (migrate --dump-schema / "
+                "release.yml: gate step absent (migrate --dump-schema / "
                 "current-schema.json not found) — comparison mechanism cannot be "
                 "checked.  Add the full gate step first (§S2 / AC4 RED)."
             )
@@ -356,7 +356,7 @@ class SnapshotSyncGateComparisonMechanismTest(unittest.TestCase):
         has_jq = bool(re.search(r"\bjq\b", text))
         self.assertTrue(
             has_diff or has_python_compare or has_jq,
-            "publish-pypi.yml: the snapshot-sync gate must include a comparison "
+            "release.yml: the snapshot-sync gate must include a comparison "
             "command (diff, python json comparison, or jq) that exits non-zero on "
             "mismatch so the job fails when current-schema.json is stale (§S2 / AC4).  "
             "None of diff / python-json / jq found near the gate step.",
@@ -371,21 +371,21 @@ class SnapshotSyncGateComparisonMechanismTest(unittest.TestCase):
 
         Heuristic: the workflow must contain at least one `run:` block in the
         same general area as `migrate --dump-schema` / `current-schema.json`.
-        Since the build job already has `run:` steps, we assert only that `run:`
+        Since the build-pypi job already has `run:` steps, we assert only that `run:`
         appears in the file AND that the gate strings exist (full structural
         co-location is enforced by the other tests in this class).
         """
         self.assertIn(
             "run:",
             self._text,
-            "publish-pypi.yml: no 'run:' step found — the gate step must be a "
+            "release.yml: no 'run:' step found — the gate step must be a "
             "plain `run:` shell step so a non-zero exit fails the job (§S2 / AC4).",
         )
         # Combined: run: AND migrate --dump-schema must both be present.
         self.assertIn(
             "migrate --dump-schema",
             self._text,
-            "publish-pypi.yml: `migrate --dump-schema` not present — gate step absent (RED).",
+            "release.yml: `migrate --dump-schema` not present — gate step absent (RED).",
         )
 
 
@@ -452,7 +452,7 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
             self._text = fh.read()
 
     def test_dump_schema_invocation_has_no_project_flag(self):
-        """publish-pypi.yml: `migrate --dump-schema` must NOT carry --project.
+        """release.yml: `migrate --dump-schema` must NOT carry --project.
 
         RED: yml currently has `migrate --dump-schema --project ci`.
         GREEN removes --project so the invocation is `migrate --dump-schema` alone.
@@ -462,7 +462,7 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
         match = pattern.search(self._text)
         self.assertIsNone(
             match,
-            "publish-pypi.yml still has `migrate --dump-schema --project <id>` — "
+            "release.yml still has `migrate --dump-schema --project <id>` — "
             "after CR-SAN-022 C3 the migrate engine targets the global DB and "
             "requires no --project.  GREEN must remove the --project flag from "
             "the dump-schema invocation in the snapshot-sync gate step."
@@ -483,13 +483,13 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
         matched_text = match.group(0) if match else "(none)"
         self.assertIsNone(
             match,
-            "publish-pypi.yml: found a `migrate` invocation with --project — "
+            "release.yml: found a `migrate` invocation with --project — "
             "after CR-SAN-022 C3, migrate requires no --project (global DB). "
             f"Matching line: {matched_text!r}"
         )
 
     def test_setup_project_flag_retained(self):
-        """publish-pypi.yml: `sandesh setup --project ci` must still be present.
+        """release.yml: `sandesh setup --project ci` must still be present.
 
         setup() still takes a project_id; only the migrate invocations lose --project.
         This PASSES at RED (yml has it) and must continue to PASS at GREEN.
@@ -497,12 +497,12 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
         self.assertIn(
             "sandesh setup --project ci",
             self._text,
-            "publish-pypi.yml: `sandesh setup --project ci` is missing — "
+            "release.yml: `sandesh setup --project ci` is missing — "
             "setup must still provision the project; only migrate loses --project."
         )
 
     def test_migrate_all_still_present(self):
-        """publish-pypi.yml: `migrate --all` must still be present (the apply step).
+        """release.yml: `migrate --all` must still be present (the apply step).
 
         Only --project is removed; --all stays so all migrations are applied.
         This should PASS at RED already (yml has `migrate --all`).
@@ -510,12 +510,12 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
         self.assertIn(
             "migrate --all",
             self._text,
-            "publish-pypi.yml: `migrate --all` not found — "
+            "release.yml: `migrate --all` not found — "
             "the gate step must still run migrate --all to apply all pending migrations."
         )
 
     def test_dump_schema_still_present(self):
-        """publish-pypi.yml: `migrate --dump-schema` (without --project) must be present.
+        """release.yml: `migrate --dump-schema` (without --project) must be present.
 
         After GREEN edits the yml, the bare `migrate --dump-schema` invocation
         (no --project) must exist so the gate can capture the live schema.
@@ -528,7 +528,7 @@ class SnapshotSyncGatePostC3ContractTest(unittest.TestCase):
         match = pattern.search(self._text)
         self.assertIsNotNone(
             match,
-            "publish-pypi.yml: `migrate --dump-schema` (without --project) not found — "
+            "release.yml: `migrate --dump-schema` (without --project) not found — "
             "GREEN must change `migrate --dump-schema --project ci` to bare "
             "`migrate --dump-schema` so the invocation works with the global-DB engine."
         )

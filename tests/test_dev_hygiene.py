@@ -13,7 +13,10 @@ import importlib.metadata  # noqa: E402
 import shlex  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
-import tomllib  # noqa: E402
+try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
+    import tomllib  # noqa: E402
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]  # noqa: E402
 import unittest  # noqa: E402
 
 from packaging.requirements import InvalidRequirement, Requirement  # noqa: E402
@@ -25,7 +28,7 @@ _REPRESENTATIVE_FILES = (
     "tests/test_axi_verbs.py",
 )
 _PYPROJECT_PATH = os.path.join(_REPO_ROOT, "pyproject.toml")
-_PUBLISH_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "publish-pypi.yml")
+_PUBLISH_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "release.yml")
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable
 
@@ -127,7 +130,7 @@ class CiTwineFloorPinnedTest(unittest.TestCase):
     def setUp(self):
         with open(_PUBLISH_WORKFLOW_PATH, encoding="utf-8") as fh:
             workflow = fh.read()
-        self.commands = _workflow_run_commands(_workflow_job_lines(workflow, "build"))
+        self.commands = _workflow_run_commands(_workflow_job_lines(workflow, "build-pypi"))
         self.assertTrue(self.commands)
 
     def test_build_job_pins_twine_floor(self):

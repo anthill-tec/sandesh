@@ -30,7 +30,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import tomllib
+try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
 import unittest
 
 # Repo root — resolve from this file so it works regardless of cwd.

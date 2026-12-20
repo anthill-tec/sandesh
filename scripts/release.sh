@@ -5,12 +5,13 @@
 #
 # CR-SAN-034 — branch-gated release pipeline driver for Sandesh.
 #
-# Wraps the git-flow release / hotfix finish + PyPI publish dispatch behind a
+# Wraps the git-flow release / hotfix finish + release rehearsal dispatch behind a
 # small, branch-aware CLI so a release checkpoint cannot be triggered from the
 # wrong branch.
 #
 # Subcommands:
-#   checkpoint        Dispatch the PyPI publish workflow for the current branch
+#   checkpoint        Dispatch the release workflow's rehearsal for the current
+#                     branch: tests, the TestPyPI publish and the npm dry run
 #                     (hotfix/* or release/* only).
 #   finish <X.Y.Z>    Finish the git-flow hotfix/release and push main/develop
 #                     + tags (hotfix/* or release/* only).
@@ -71,9 +72,11 @@ Subcommands:
                     commit them. Allowed only on hotfix/* or release/* branches.
                     Touches: integrations/pi/package.json, server.json.
 
-  checkpoint        Dispatch the PyPI publish workflow for the current branch.
+  checkpoint        Dispatch the release workflow's rehearsal for the current
+                    branch: the tests, then the TestPyPI publish and the npm
+                    publish dry run, in one run.
                     Allowed only on hotfix/* or release/* branches.
-                    Runs: gh workflow run publish-pypi.yml --ref <branch>
+                    Runs: gh workflow run release.yml --ref <branch>
 
   finish <X.Y.Z>    Finish the git-flow hotfix/release and push main/develop
                     + tags. Allowed only on hotfix/* or release/* branches.
@@ -203,7 +206,7 @@ cmd_checkpoint() {
     local branch
     branch="$(require_release_branch)"
 
-    local gh_cmd="gh workflow run publish-pypi.yml --ref $branch"
+    local gh_cmd="gh workflow run release.yml --ref $branch"
 
     if [ "$DRY_RUN" = true ]; then
         echo "$gh_cmd"
@@ -211,7 +214,7 @@ cmd_checkpoint() {
     fi
 
     debug "dispatching: $gh_cmd"
-    gh workflow run publish-pypi.yml --ref "$branch"
+    gh workflow run release.yml --ref "$branch"
 }
 
 cmd_finish() {

@@ -300,7 +300,8 @@ On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`
   inspect and reverse them. On update the installer **auto-migrates** the global DB
   (`install.sh` runs `sandesh migrate --all`), and the committed
   `sandesh/schema/current-schema.json` snapshot must stay in sync with `migrations/` — the CI
-  gate in `publish-pypi.yml` asserts `migrate --dump-schema` equals that snapshot.
+  gate in `release.yml` (the `build-pypi` job) asserts `migrate --dump-schema` equals that
+  snapshot.
 - **A store is recorded at creation, and placed by its shape when unrecorded** (CR-SAN-061).
   `_SCHEMA` builds new stores only: it runs on an *empty* store (no Sandesh tables), atomically,
   through the one creation path `connect()`, `migrate.apply()` and `init`'s no-`[migrate]` probe

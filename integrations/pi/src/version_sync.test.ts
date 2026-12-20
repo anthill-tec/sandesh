@@ -11,7 +11,7 @@
  * Fails immediately if any one of the three drifts.
  *
  * Placement: integrations/pi/ bun test suite (always-on, no git tags required).
- * Arm B (release-tag agreement) is a CI step in publish-npm.yml (CR-SAN-021 §S4).
+ * Arm B (release-tag agreement) is a CI step in release.yml (CR-SAN-021 §S4).
  */
 
 import { test, expect, describe } from "bun:test";

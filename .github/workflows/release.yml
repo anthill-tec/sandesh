@@ -1,0 +1,401 @@
+# yamllint disable rule:line-length
+# (the publish, guard and gate steps are carried verbatim from the former
+# publish-pypi.yml / publish-npm.yml; their long shell lines are kept whole)
+name: Release
+
+# One workflow for the whole release chain: the test jobs gate every build,
+# and every build gates every publish. Publishing happens only on
+# `release: published` (PyPI, then npm) or on `workflow_dispatch` (the
+# TestPyPI rehearsal + the npm dry run). A pull_request or a push only tests
+# and builds, except that a push to main may create the GitHub Release
+# (create-release), which re-fires this workflow.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:        # rehearsal: TestPyPI publish + npm publish dry run
+  pull_request:             # tests + build checks only (no publish)
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Tests — every build and publish job below needs all three.
+  # ---------------------------------------------------------------------------
+  test-python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # hatch-vcs needs tags for the version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install shellcheck (the PKGBUILD shellcheck lint runs here too)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      # [dev] carries the build backend (the wheel-layout tests build with
+      # `python -m build --no-isolation`) and tomli on 3.10.
+      - name: Dev venv at .venv (the tests run .venv/bin/python)
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e '.[dev,migrate,mcp]'
+      - name: Unit tests (temp store)
+        run: |
+          XDG_DATA_HOME="$(mktemp -d)"
+          export XDG_DATA_HOME
+          .venv/bin/python -m unittest discover -s tests -v
+
+  test-bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install dependencies
+        working-directory: integrations/pi
+        run: bun install
+      - name: Type-check
+        working-directory: integrations/pi
+        run: bunx tsc --noEmit
+      - name: Test
+        working-directory: integrations/pi
+        run: bun test
+
+  test-pkgbuild:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install Arch tooling (makepkg, namcap, shellcheck)
+        run: pacman -Syu --noconfirm --needed namcap shellcheck python git which
+      - uses: actions/checkout@v4
+      # makepkg refuses to run as root, so the suite runs as a plain user;
+      # every PKGBUILD check must run here (none skipped).
+      - name: PKGBUILD tests (non-root, none skipped)
+        shell: bash
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          store="$(runuser -u builder -- mktemp -d)"
+          runuser -u builder -- env XDG_DATA_HOME="$store" \
+            python -m unittest tests.test_pkgbuild -v 2>&1 | tee /tmp/pkgbuild.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          if grep -q 'skipped' /tmp/pkgbuild.log; then
+            echo "::error::tests.test_pkgbuild skipped a test"
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Builds — need every test job.
+  # ---------------------------------------------------------------------------
+  build-pypi:
+    needs: [test-python, test-bun, test-pkgbuild]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # hatch-vcs needs tags for the version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      # Release rehearsal: a workflow_dispatch on release/X.Y.Z or hotfix/X.Y.Z
+      # builds the EXACT release version (from the branch name), not
+      # X.Y.Z.devN. main is tag-derived (checked in publish-testpypi); other
+      # refs keep devN.
+      - name: Pin release version (dispatch on release/X.Y.Z or hotfix/X.Y.Z only)
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          (startsWith(github.ref, 'refs/heads/release/') ||
+          startsWith(github.ref, 'refs/heads/hotfix/'))
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          case "$REF_NAME" in
+            release/*) V="${REF_NAME#release/}" ;;
+            hotfix/*) V="${REF_NAME#hotfix/}" ;;
+            *) V="" ;;
+          esac
+          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$V"; then
+            echo "::error::'$REF_NAME' is not release/X.Y.Z or hotfix/X.Y.Z"
+            exit 1
+          fi
+          PKG=$(jq -r .version integrations/pi/package.json)
+          if [ "$PKG" != "$V" ]; then
+            echo "::error::pi package.json is $PKG, not $V; run set-version"
+            exit 1
+          fi
+          echo "SETUPTOOLS_SCM_PRETEND_VERSION=$V" >> "$GITHUB_ENV"
+          echo "pinned rehearsal version: $V"
+      - name: Build sdist + wheel
+        run: |
+          python -m pip install --upgrade build "twine>=7.0"
+          python -m build
+          twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Schema snapshot-sync gate (migrations ↔ current-schema.json)
+        run: |
+          python -m pip install --quiet '.[migrate]'
+          XDG_DATA_HOME="$(mktemp -d)"
+          export XDG_DATA_HOME
+          sandesh setup --project ci
+          sandesh migrate --all
+          sandesh migrate --dump-schema > "$XDG_DATA_HOME/dumped.json"
+          python -c "import json,sys; a=json.load(open('$XDG_DATA_HOME/dumped.json')); b=json.load(open('sandesh/schema/current-schema.json')); sys.exit(0 if a==b else 1)"
+          echo "✓ current-schema.json in sync with migrations"
+
+  build-npm:
+    needs: [test-python, test-bun, test-pkgbuild]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install dependencies
+        working-directory: integrations/pi
+        run: bun install
+      - name: Pack check
+        working-directory: integrations/pi
+        run: npm pack --dry-run
+
+  # ---------------------------------------------------------------------------
+  # Push to main: create the GitHub Release for the version tag at HEAD.
+  # ---------------------------------------------------------------------------
+  create-release:
+    needs: [build-pypi, build-npm]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # need full tag history to detect the tag at HEAD
+      - name: Create GitHub Release for version tag at HEAD (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}   # PAT so 'release: published' re-fires (default GITHUB_TOKEN would not)
+        run: |
+          TAG=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          if [ -z "$TAG" ]; then
+            echo "::notice::no version tag at HEAD — ordinary main commit, nothing to release"
+            exit 0
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release exists for $TAG — nothing to do"
+            exit 0
+          fi
+          gh release create "$TAG" --generate-notes
+
+  # ---------------------------------------------------------------------------
+  # PyPI publish (release) + TestPyPI rehearsal (dispatch).
+  # ---------------------------------------------------------------------------
+  publish-pypi:
+    needs: build-pypi
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write           # OIDC trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # guard needs origin/main history for the ancestry check
+      - name: Guard — tag ref + on-main ancestry
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::refusing to publish: $GITHUB_REF is not a clean version tag (^refs/tags/v[0-9]+.[0-9]+.[0-9]+$)"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::refusing to publish: $GITHUB_SHA is not an ancestor of origin/main"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        # no password / no token — trusted publishing; attestations default-on
+
+  publish-testpypi:
+    needs: build-pypi
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      # Check the artifact that is actually uploaded (no rebuild).
+      - name: Version sanity - no '+' segment; exact on release/hotfix/main
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          SDIST=$(find dist -maxdepth 1 -name '*.tar.gz' | head -1)
+          VER=$(basename "$SDIST" .tar.gz | sed -E 's/^[a-z_]+-//')
+          echo "artifact version: $VER"
+          if [ -z "$SDIST" ] || [ -z "$VER" ]; then
+            echo "::error::no sdist in the dist artifact"
+            exit 1
+          fi
+          if grep -q '+' <<< "$VER"; then
+            echo "::error::'$VER' has a '+' local segment;" \
+                 "TestPyPI rejects PEP 440 local versions"
+            exit 1
+          fi
+          case "$REF" in
+            refs/heads/release/*)
+              if [ "$VER" != "${REF_NAME#release/}" ]; then
+                echo "::error::rehearsal must be ${REF_NAME#release/}," \
+                     "artifact is $VER"
+                exit 1
+              fi ;;
+            refs/heads/hotfix/*)
+              if [ "$VER" != "${REF_NAME#hotfix/}" ]; then
+                echo "::error::rehearsal must be ${REF_NAME#hotfix/}," \
+                     "artifact is $VER"
+                exit 1
+              fi ;;
+            refs/heads/main)
+              if grep -q 'dev' <<< "$VER"; then
+                echo "::error::main needs its vX.Y.Z tag at HEAD;" \
+                     "refusing dev version $VER"
+                exit 1
+              fi ;;
+          esac
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  # ---------------------------------------------------------------------------
+  # npm publish (release, after PyPI) + npm dry run (dispatch).
+  # sandesh-pi gates on the CLI version, and its uvx fallback resolves the latest
+  # PyPI release, so the npm package publishes only after the PyPI publish.
+  # ---------------------------------------------------------------------------
+  publish-npm:
+    needs: [build-npm, publish-pypi]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write          # OIDC trusted publishing
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # guard needs origin/main history for the ancestry check
+      - name: Guard — tag ref + on-main ancestry
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::refusing to publish: $GITHUB_REF is not a clean version tag (^refs/tags/v[0-9]+.[0-9]+.[0-9]+$)"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::refusing to publish: $GITHUB_SHA is not an ancestor of origin/main"
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install dependencies
+        working-directory: integrations/pi
+        run: bun install
+      - name: Verify release tag matches package versions (Arm B)
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "Release tag version: $VERSION"
+          PKG_VERSION=$(node -p "require('./integrations/pi/package.json').version")
+          SERVER_VERSION=$(node -p "require('./server.json').version")
+          SERVER_PKG_VERSION=$(node -p "require('./server.json').packages[0].version")
+          echo "package.json: $PKG_VERSION"
+          echo "server.json .version: $SERVER_VERSION"
+          echo "server.json .packages[0].version: $SERVER_PKG_VERSION"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::package.json version ($PKG_VERSION) != release tag ($VERSION)"
+            exit 1
+          fi
+          if [ "$VERSION" != "$SERVER_VERSION" ]; then
+            echo "::error::server.json .version ($SERVER_VERSION) != release tag ($VERSION)"
+            exit 1
+          fi
+          if [ "$VERSION" != "$SERVER_PKG_VERSION" ]; then
+            echo "::error::server.json .packages[0].version ($SERVER_PKG_VERSION) != release tag ($VERSION)"
+            exit 1
+          fi
+      - name: Detect NPM_TOKEN (skip the npm publish if absent — Pi deferred)
+        id: npmtok
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::notice::NPM_TOKEN not set — skipping the npm publish (Pi extension deferred until the token is configured). PyPI is unaffected; re-run this job once NPM_TOKEN exists."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upgrade npm (>= 11.5.1 for OIDC trusted publishing)
+        if: steps.npmtok.outputs.publish == 'true'
+        run: npm install -g npm@latest
+      - name: Publish to npm
+        if: steps.npmtok.outputs.publish == 'true'
+        working-directory: integrations/pi
+        # INAUGURAL publish of a NEW scoped package: npm has NO "pending publishers"
+        # (unlike PyPI), so a trusted publisher can't be configured until the package
+        # exists. Bootstrap with a token (NODE_AUTH_TOKEN ← the NPM_TOKEN secret;
+        # setup-node's registry-url wires it into .npmrc). --provenance still attaches a
+        # build attestation via the id-token: write permission above. Once the package
+        # exists, configure Trusted Publishing on npmjs.com and revert to OIDC-only
+        # (drop this env + the NPM_TOKEN secret).
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+  dry-run-npm:
+    needs: build-npm
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install dependencies
+        working-directory: integrations/pi
+        run: bun install
+      - name: Pack check
+        working-directory: integrations/pi
+        run: npm pack --dry-run
+      - name: Publish dry-run
+        working-directory: integrations/pi
+        run: npm publish --dry-run --access public

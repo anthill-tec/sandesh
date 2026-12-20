@@ -1,6 +1,6 @@
-"""test_publish_pypi_workflow.py — CR-SAN-034 §S2 contract for publish-pypi.yml.
+"""test_publish_pypi_workflow.py — CR-SAN-034 §S2 contract for release.yml.
 
-Asserts the YAML structure and content of ``.github/workflows/publish-pypi.yml``
+Asserts the YAML structure and content of ``.github/workflows/release.yml``
 against AC2 (create-release job), AC3 (publish-pypi guard ordering), and AC5
 (testpypi version-sanity step).
 
@@ -28,7 +28,7 @@ import unittest
 
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_TESTS_DIR)
-_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "publish-pypi.yml")
+_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "release.yml")
 
 
 # ---------------------------------------------------------------------------
@@ -59,12 +59,22 @@ def _char_index(pattern: str, text: str, flags: int = 0) -> int:
     return m.start() if m else -1
 
 
+def _job_section_from(text: str, idx_start: int) -> str:
+    """Return the job block that starts at *idx_start*, up to the next job key.
+
+    release.yml holds every release job, so a job block ends at the next
+    two-space-indented job key (or at end of file for the last job).
+    """
+    m = re.compile(r"^ {2}[A-Za-z0-9_-]+ *: *$", re.MULTILINE).search(text, idx_start + 1)
+    return text[idx_start:m.start()] if m else text[idx_start:]
+
+
 # ---------------------------------------------------------------------------
 # AC2 — create-release job
 # ---------------------------------------------------------------------------
 
 class CreateReleaseJobTest(unittest.TestCase):
-    """AC2 — publish-pypi.yml must contain a correctly-gated create-release job."""
+    """AC2 — release.yml must contain a correctly-gated create-release job."""
 
     @classmethod
     def setUpClass(cls):
@@ -87,7 +97,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         has_push = any("push:" in line for line in self.lines)
         self.assertTrue(
             has_push,
-            "publish-pypi.yml must have a 'push:' trigger in the 'on:' block; "
+            "release.yml must have a 'push:' trigger in the 'on:' block; "
             "currently only 'release', 'workflow_dispatch', and 'pull_request' exist.",
         )
         # The branches list under push must contain 'main'
@@ -97,7 +107,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         ))
         self.assertTrue(
             has_main_branch,
-            "publish-pypi.yml push trigger must list 'main' in its branches: block; "
+            "release.yml push trigger must list 'main' in its branches: block; "
             "e.g.  push:\\n  branches: [main]",
         )
 
@@ -112,7 +122,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         self.assertIn(
             "create-release:",
             self.lines,
-            "publish-pypi.yml must define a 'create-release:' job; not found.",
+            "release.yml must define a 'create-release:' job; not found.",
         )
 
     # --- if condition on create-release job ---
@@ -128,7 +138,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         ))
         self.assertTrue(
             found,
-            "publish-pypi.yml create-release job must have an ``if`` condition "
+            "release.yml create-release job must have an ``if`` condition "
             "that checks ``github.event_name == 'push'``.",
         )
 
@@ -143,7 +153,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         ))
         self.assertTrue(
             found,
-            "publish-pypi.yml create-release job must have an ``if`` condition "
+            "release.yml create-release job must have an ``if`` condition "
             "that checks ``github.ref == 'refs/heads/main'``.",
         )
 
@@ -153,7 +163,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         """AC2: create-release job must check out with fetch-depth: 0.
 
         FAILS at RED — the job does not exist yet.
-        The file currently only has one checkout (in the build job).
+        The file currently only has one checkout (in the build-pypi job).
         This test requires at least TWO occurrences of fetch-depth: 0
         — one in build (existing) and one in create-release (new).
         """
@@ -163,8 +173,8 @@ class CreateReleaseJobTest(unittest.TestCase):
         self.assertGreaterEqual(
             len(occurrences),
             2,
-            "publish-pypi.yml must have at least two 'fetch-depth: 0' entries — "
-            "one in the existing 'build' job and one in the new 'create-release' job; "
+            "release.yml must have at least two 'fetch-depth: 0' entries — "
+            "one in the existing 'build-pypi' job and one in the new 'create-release' job; "
             f"found {len(occurrences)} occurrence(s).",
         )
 
@@ -180,7 +190,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         has_points_at = bool(re.search(r"git\s+tag\s+--points-at\s+HEAD", self.raw))
         self.assertTrue(
             has_points_at,
-            "publish-pypi.yml create-release job must use "
+            "release.yml create-release job must use "
             "'git tag --points-at HEAD' to read the tag at HEAD.",
         )
         # The version regex literal must also appear.
@@ -193,7 +203,7 @@ class CreateReleaseJobTest(unittest.TestCase):
           or "^v[0-9]" in self.raw)
         self.assertTrue(
             has_tag_regex,
-            "publish-pypi.yml create-release job must filter the tag list against a "
+            "release.yml create-release job must filter the tag list against a "
             "'^v[0-9]+.[0-9]+.[0-9]+$'-style regex (e.g. via grep -E or grep -P).",
         )
 
@@ -208,13 +218,13 @@ class CreateReleaseJobTest(unittest.TestCase):
         has_view = bool(re.search(r"gh\s+release\s+view", self.raw))
         self.assertTrue(
             has_view,
-            "publish-pypi.yml create-release job must call 'gh release view' "
+            "release.yml create-release job must call 'gh release view' "
             "before 'gh release create' to skip an already-existing release (idempotency).",
         )
         has_create = bool(re.search(r"gh\s+release\s+create", self.raw))
         self.assertTrue(
             has_create,
-            "publish-pypi.yml create-release job must call 'gh release create'.",
+            "release.yml create-release job must call 'gh release create'.",
         )
         # view must appear BEFORE create in the file
         idx_view = _char_index(r"gh\s+release\s+view", self.raw)
@@ -222,7 +232,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         self.assertLess(
             idx_view,
             idx_create,
-            "In publish-pypi.yml, 'gh release view' must appear before "
+            "In release.yml, 'gh release view' must appear before "
             "'gh release create' (idempotency check must precede creation).",
         )
 
@@ -237,7 +247,7 @@ class CreateReleaseJobTest(unittest.TestCase):
         found = bool(re.search(r"secrets\.RELEASE_PAT", self.raw))
         self.assertTrue(
             found,
-            "publish-pypi.yml create-release job must set "
+            "release.yml create-release job must set "
             "GH_TOKEN: ${{ secrets.RELEASE_PAT }} so that the created Release "
             "triggers the 'release: published' event (default GITHUB_TOKEN cannot do this).",
         )
@@ -265,12 +275,12 @@ class PublishPypiGuardTest(unittest.TestCase):
         """
         # The guard must check out (actions/checkout) and the pypi publish action must follow.
         # Scope: we look for checkout appearing before the publish action anywhere in the file;
-        # since the build job already has a checkout, we need the guard checkout to be the
+        # since the build-pypi job already has a checkout, we need the guard checkout to be the
         # LATEST checkout before the publish action.
         idx_pypi_publish = _char_index(r"pypa/gh-action-pypi-publish", self.raw)
         self.assertGreater(
             idx_pypi_publish, -1,
-            "publish-pypi.yml must contain 'pypa/gh-action-pypi-publish' step.",
+            "release.yml must contain 'pypa/gh-action-pypi-publish' step.",
         )
         # Find the guard checkout: a fetch-depth:0 checkout that is inside the publish-pypi job.
         # The publish-pypi job section starts after 'publish-pypi:' and ends before
@@ -284,7 +294,7 @@ class PublishPypiGuardTest(unittest.TestCase):
         has_guard_checkout = bool(re.search(r"fetch-depth\s*:\s*0", job_section))
         self.assertTrue(
             has_guard_checkout,
-            "publish-pypi.yml publish-pypi job must contain a guard step with "
+            "release.yml publish-pypi job must contain a guard step with "
             "'fetch-depth: 0' (actions/checkout) BEFORE the pypa/gh-action-pypi-publish step; "
             "currently the job has no checkout at all.",
         )
@@ -312,7 +322,7 @@ class PublishPypiGuardTest(unittest.TestCase):
                      or "refs/tags/v[0-9]" in self.raw)
         self.assertTrue(
             found,
-            "publish-pypi.yml publish-pypi guard step must assert "
+            "release.yml publish-pypi guard step must assert "
             "github.ref matches '^refs/tags/v[0-9]+.[0-9]+.[0-9]+$' "
             "(no rc/dev suffix on the real index); pattern not found in file.",
         )
@@ -328,7 +338,7 @@ class PublishPypiGuardTest(unittest.TestCase):
         found = bool(re.search(r"git\s+merge-base\s+--is-ancestor", self.raw))
         self.assertTrue(
             found,
-            "publish-pypi.yml publish-pypi guard step must call "
+            "release.yml publish-pypi guard step must call "
             "'git merge-base --is-ancestor' to verify the tagged commit "
             "is an ancestor of origin/main before publishing.",
         )
@@ -344,7 +354,7 @@ class PublishPypiGuardTest(unittest.TestCase):
         found = bool(re.search(r"git\s+fetch\s+.*origin\s+main|git\s+fetch\s+.*main", self.raw))
         self.assertTrue(
             found,
-            "publish-pypi.yml publish-pypi guard step must fetch origin/main "
+            "release.yml publish-pypi guard step must fetch origin/main "
             "(e.g. 'git fetch --no-tags origin main') before the merge-base check.",
         )
 
@@ -374,8 +384,8 @@ class PublishTestpypiTest(unittest.TestCase):
         # Locate the publish-testpypi section
         idx_start = _char_index(r"publish-testpypi\s*:", self.raw)
         self.assertGreater(idx_start, -1, "'publish-testpypi:' job header missing.")
-        # Extract the job section (to end of file — it's the last job)
-        job_section = self.raw[idx_start:]
+        # Extract the job section (up to the next job key)
+        job_section = _job_section_from(self.raw, idx_start)
         found = bool(re.search(
             r"github\.event_name\s*==\s*['\"]workflow_dispatch['\"]",
             job_section,
@@ -408,7 +418,7 @@ class PublishTestpypiTest(unittest.TestCase):
         """
         idx_start = _char_index(r"publish-testpypi\s*:", self.raw)
         self.assertGreater(idx_start, -1, "'publish-testpypi:' job header missing.")
-        job_section = self.raw[idx_start:]
+        job_section = _job_section_from(self.raw, idx_start)
         # The step must reference '+' as the local-segment sentinel
         # Accept: '+' in shell, or "+" in an expression, or 'local' as context
         has_plus_check = bool(re.search(r"['\"\s]\+['\"\s]|'\+'|\"\+\"|\+.*local|local.*\+",
@@ -435,7 +445,7 @@ class PublishTestpypiTest(unittest.TestCase):
         """
         idx_start = _char_index(r"publish-testpypi\s*:", self.raw)
         self.assertGreater(idx_start, -1, "'publish-testpypi:' job header missing.")
-        job_section = self.raw[idx_start:]
+        job_section = _job_section_from(self.raw, idx_start)
         # Must have an explicit failure mechanism
         has_failure_mechanism = bool(
             re.search(r"\bexit\s+1\b|\bfalse\b|\bgrep\s+-v\b", job_section)

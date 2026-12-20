@@ -1,9 +1,9 @@
-"""test_publish_workflow.py — CR-SAN-010 publish-pypi.yml workflow contract + build validation.
+"""test_publish_workflow.py — CR-SAN-010 release.yml workflow contract + build validation.
 
 ## What these tests assert
 
 ### Workflow-contract tests (AC1, AC2, AC2b, AC4, AC5 + release-gating)
-These tests FAIL at RED because `.github/workflows/publish-pypi.yml` does not exist yet.
+These tests FAIL at RED because `.github/workflows/release.yml` does not exist yet.
 They parse the workflow file using **text-based assertions** (PyYAML is not installed in
 the project venv, so we assert substrings / regex against the raw file text).
 
@@ -41,7 +41,7 @@ import zipfile
 # Resolve repo root from this test file's location
 _TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_TESTS_DIR)
-_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "publish-pypi.yml")
+_WORKFLOW_PATH = os.path.join(_REPO_ROOT, ".github", "workflows", "release.yml")
 
 # Venv python interpreter — must match the project venv
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python3")
@@ -60,13 +60,13 @@ class WorkflowExistsTest(unittest.TestCase):
     """AC1 (part 1) — the workflow file must exist and be non-empty."""
 
     def test_workflow_file_exists(self):
-        """AC1: .github/workflows/publish-pypi.yml must exist.
+        """AC1: .github/workflows/release.yml must exist.
         FAILS at RED — the file has not been created yet.
         """
         self.assertTrue(
             os.path.isfile(_WORKFLOW_PATH),
             f"Workflow file not found: {_WORKFLOW_PATH}\n"
-            "GREEN must create .github/workflows/publish-pypi.yml",
+            "GREEN must create .github/workflows/release.yml",
         )
 
     def test_workflow_file_is_non_empty(self):
@@ -77,7 +77,7 @@ class WorkflowExistsTest(unittest.TestCase):
         self.assertGreater(
             len(text.strip()),
             0,
-            "publish-pypi.yml exists but is empty",
+            "release.yml exists but is empty",
         )
 
 
@@ -97,17 +97,17 @@ class WorkflowTriggersTest(unittest.TestCase):
         self.assertIn(
             "release:",
             text,
-            "publish-pypi.yml must contain 'release:' in the on: triggers block",
+            "release.yml must contain 'release:' in the on: triggers block",
         )
         self.assertIn(
             "published",
             text,
-            "publish-pypi.yml must contain 'published' in the release trigger types",
+            "release.yml must contain 'published' in the release trigger types",
         )
         # Verify types list contains 'published' specifically
         self.assertTrue(
             re.search(r"types:\s*\[.*published.*\]|types:\s*\n\s*-\s*published", text),
-            "publish-pypi.yml: release trigger must have types: [published] (or - published)",
+            "release.yml: release trigger must have types: [published] (or - published)",
         )
 
     def test_on_workflow_dispatch_trigger(self):
@@ -115,7 +115,7 @@ class WorkflowTriggersTest(unittest.TestCase):
         self.assertIn(
             "workflow_dispatch",
             self._text,
-            "publish-pypi.yml must contain 'workflow_dispatch' in the on: triggers "
+            "release.yml must contain 'workflow_dispatch' in the on: triggers "
             "(AC4: manual/dry-run path and build CI path)",
         )
 
@@ -128,7 +128,7 @@ class WorkflowTriggersTest(unittest.TestCase):
         has_push = bool(re.search(r"^push:", text, re.MULTILINE) or "push:\n" in text or "\npush:" in text)
         self.assertTrue(
             has_pr or has_push,
-            "publish-pypi.yml must trigger on pull_request and/or push so the build "
+            "release.yml must trigger on pull_request and/or push so the build "
             "job runs in CI without publishing (AC4: build CI verification outside release)",
         )
 
@@ -146,7 +146,7 @@ class PublishPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "publish-pypi:",
             self._text,
-            "publish-pypi.yml must define a job keyed 'publish-pypi:' (AC2)",
+            "release.yml must define a job keyed 'publish-pypi:' (AC2)",
         )
 
     def test_publish_pypi_job_has_id_token_write_permission(self):
@@ -154,12 +154,12 @@ class PublishPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "id-token:",
             self._text,
-            "publish-pypi.yml must contain 'id-token:' permission declaration (OIDC trusted publishing)",
+            "release.yml must contain 'id-token:' permission declaration (OIDC trusted publishing)",
         )
         self.assertIn(
             "write",
             self._text,
-            "publish-pypi.yml must contain 'write' as the id-token permission value",
+            "release.yml must contain 'write' as the id-token permission value",
         )
 
     def test_publish_pypi_job_sets_environment_pypi(self):
@@ -167,7 +167,7 @@ class PublishPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "environment: pypi",
             self._text,
-            "publish-pypi.yml must set 'environment: pypi' on the publish-pypi job (AC2)",
+            "release.yml must set 'environment: pypi' on the publish-pypi job (AC2)",
         )
 
     def test_publish_pypi_job_uses_pypa_action(self):
@@ -175,12 +175,12 @@ class PublishPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "pypa/gh-action-pypi-publish",
             self._text,
-            "publish-pypi.yml must use 'pypa/gh-action-pypi-publish' action (AC2)",
+            "release.yml must use 'pypa/gh-action-pypi-publish' action (AC2)",
         )
         self.assertIn(
             "release/v1",
             self._text,
-            "publish-pypi.yml must pin pypa/gh-action-pypi-publish@release/v1 (AC2)",
+            "release.yml must pin pypa/gh-action-pypi-publish@release/v1 (AC2)",
         )
 
     def test_publish_pypi_job_has_no_password_input(self):
@@ -188,7 +188,7 @@ class PublishPyPIJobTest(unittest.TestCase):
         self.assertNotIn(
             "password:",
             self._text,
-            "publish-pypi.yml must NOT contain 'password:' — OIDC trusted publishing "
+            "release.yml must NOT contain 'password:' — OIDC trusted publishing "
             "requires no API token/password input (AC2)",
         )
 
@@ -196,7 +196,7 @@ class PublishPyPIJobTest(unittest.TestCase):
         """AC2: the workflow must NOT reference a PYPI API token secret (e.g. secrets.PYPI_API_TOKEN)."""
         self.assertFalse(
             re.search(r"secrets\.PYPI", self._text),
-            "publish-pypi.yml must NOT reference 'secrets.PYPI*' — OIDC trusted publishing "
+            "release.yml must NOT reference 'secrets.PYPI*' — OIDC trusted publishing "
             "requires no stored secret (AC2)",
         )
 
@@ -220,7 +220,7 @@ class PublishPyPIJobTest(unittest.TestCase):
         )
         self.assertTrue(
             has_event_name_release or has_event_action_published or has_release_if,
-            "publish-pypi.yml: the publish-pypi job must have a job-level 'if:' condition "
+            "release.yml: the publish-pypi job must have a job-level 'if:' condition "
             "gating it to the release event (e.g. github.event_name == 'release') so it "
             "does NOT run on pull_request/push (AC2 + release-gating)",
         )
@@ -239,7 +239,7 @@ class PublishTestPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "publish-testpypi:",
             self._text,
-            "publish-pypi.yml must define a job keyed 'publish-testpypi:' (AC2b)",
+            "release.yml must define a job keyed 'publish-testpypi:' (AC2b)",
         )
 
     def test_publish_testpypi_job_gated_to_workflow_dispatch(self):
@@ -248,7 +248,7 @@ class PublishTestPyPIJobTest(unittest.TestCase):
         """
         self.assertTrue(
             re.search(r"if:.*workflow_dispatch", self._text),
-            "publish-pypi.yml: the publish-testpypi job must have an 'if:' condition "
+            "release.yml: the publish-testpypi job must have an 'if:' condition "
             "gating it to github.event_name == 'workflow_dispatch' (AC2b dry-run path)",
         )
 
@@ -257,7 +257,7 @@ class PublishTestPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "environment: testpypi",
             self._text,
-            "publish-pypi.yml must set 'environment: testpypi' on the publish-testpypi job (AC2b)",
+            "release.yml must set 'environment: testpypi' on the publish-testpypi job (AC2b)",
         )
 
     def test_publish_testpypi_job_has_id_token_write_permission(self):
@@ -267,13 +267,13 @@ class PublishTestPyPIJobTest(unittest.TestCase):
         self.assertIn(
             "https://test.pypi.org/legacy/",
             self._text,
-            "publish-pypi.yml: publish-testpypi job must configure "
+            "release.yml: publish-testpypi job must configure "
             "repository-url: https://test.pypi.org/legacy/ (AC2b)",
         )
 
 
 class BuildJobFetchDepthTest(unittest.TestCase):
-    """AC5 — the build job's checkout step must use fetch-depth: 0."""
+    """AC5 — the build-pypi job's checkout step must use fetch-depth: 0."""
 
     def setUp(self):
         if not os.path.isfile(_WORKFLOW_PATH):
@@ -281,13 +281,13 @@ class BuildJobFetchDepthTest(unittest.TestCase):
         self._text = _read_workflow()
 
     def test_build_job_checkout_fetch_depth_zero(self):
-        """AC5: the build job checkout must set fetch-depth: 0 so hatch-vcs sees tags.
+        """AC5: the build-pypi job checkout must set fetch-depth: 0 so hatch-vcs sees tags.
         A build from an untagged ref yields a devN+g<sha> version — unacceptable.
         """
         self.assertIn(
             "fetch-depth: 0",
             self._text,
-            "publish-pypi.yml: the build job checkout step must set 'fetch-depth: 0' "
+            "release.yml: the build-pypi job checkout step must set 'fetch-depth: 0' "
             "so hatch-vcs can resolve the git tag into a PEP 440 version (AC5). "
             "Without it, `python -m build` yields a devN+g<sha> version string.",
         )

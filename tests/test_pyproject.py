@@ -16,7 +16,10 @@ Parsed with `tomllib` (Python 3.11+ stdlib; the project venv is 3.14).
 import os
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import tomllib
+try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
 import unittest
 
 # Resolve the repo root relative to this test file.

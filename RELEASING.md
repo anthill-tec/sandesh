@@ -2,7 +2,7 @@
 
 Sandesh is published to **PyPI** as **`sandesh-relay`** (the import package + the `sandesh` /
 `sandesh-mcp` console scripts keep the name `sandesh`). Publishing is automated by
-`.github/workflows/publish-pypi.yml` using **OIDC trusted publishing** — there is **no API token
+`.github/workflows/release.yml` using **OIDC trusted publishing** — there is **no API token
 anywhere**.
 
 The version is **git-tag-driven** (`hatch-vcs`): the git tag **`vX.Y.Z`** is the single source of
@@ -25,7 +25,7 @@ PyPI → *Your projects* → *Publishing* → **Add a new pending publisher** (G
 | PyPI Project Name | `sandesh-relay` |
 | Owner | `anthill-tec` |
 | Repository name | `sandesh` |
-| Workflow name | `publish-pypi.yml` |
+| Workflow name | `release.yml` |
 | Environment name | `pypi` |
 
 ### 2. TestPyPI — pending Trusted Publisher (for the dry-run)
@@ -36,8 +36,13 @@ Same flow on **test.pypi.org**:
 | PyPI Project Name | `sandesh-relay` |
 | Owner | `anthill-tec` |
 | Repository name | `sandesh` |
-| Workflow name | `publish-pypi.yml` |
+| Workflow name | `release.yml` |
 | Environment name | `testpypi` |
+
+> **The workflow name is matched by OIDC.** `release.yml` replaced the former
+> `publish-pypi.yml` + `publish-npm.yml`. A trusted publisher registered under an old filename
+> (on pypi.org, test.pypi.org, or npmjs.com) must be re-registered with workflow **`release.yml`**,
+> or the publish fails with no matching publisher.
 
 ### 3. GitHub Environments
 Repo → *Settings → Environments* → create:
@@ -58,18 +63,25 @@ token) with **Contents: write** on `anthill-tec/sandesh` and store it as the rep
 
 ---
 
-## The workflow (`.github/workflows/publish-pypi.yml`)
+## The workflow (`.github/workflows/release.yml`)
 
-One `build` job feeds the event-gated jobs below:
+One workflow runs the whole chain. The three test jobs gate both build jobs, and the builds gate
+every publish, so a failing test stops every publish:
 
-| Job | Runs on | Target |
-|---|---|---|
-| `build` | `pull_request`, `push` (`develop`, `main`), `release`, `workflow_dispatch` | builds sdist+wheel, `twine check`, uploads `dist/` artifact — **CI-verifies packaging without publishing** |
-| `create-release` | **`push` to `main`** carrying a new `vX.Y.Z` tag | runs `gh release create` (using `RELEASE_PAT`) → fires `release: published`. Idempotent (skips if the Release exists); a no-op on ordinary `main` commits with no version tag |
-| `publish-pypi` | **`release: published`** only | **PyPI** (env `pypi`, OIDC, paused for required-reviewer approval) — **guarded** (see below) |
-| `publish-testpypi` | **`workflow_dispatch`** only | **TestPyPI** (env `testpypi`, OIDC) |
+| Job | Runs on | Needs | Target |
+|---|---|---|---|
+| `test-python` | every event | — | the full unittest suite on Python 3.10 and 3.14 (temp store; `shellcheck` installed) |
+| `test-bun` | every event | — | `integrations/pi`: `bun install`, `tsc --noEmit`, `bun test` |
+| `test-pkgbuild` | every event | — | `tests.test_pkgbuild` in an `archlinux` container (`makepkg`, `namcap`, `shellcheck`), none skipped |
+| `build-pypi` | `pull_request`, `push` (`develop`, `main`), `release`, `workflow_dispatch` | the three tests | builds sdist+wheel, `twine check`, the schema snapshot-sync gate, uploads `dist/` artifact — **CI-verifies packaging without publishing** |
+| `build-npm` | same | the three tests | `npm pack --dry-run` of the Pi extension |
+| `create-release` | **`push` to `main`** carrying a new `vX.Y.Z` tag | `build-pypi`, `build-npm` | runs `gh release create` (using `RELEASE_PAT`) → fires `release: published`. Idempotent (skips if the Release exists); a no-op on ordinary `main` commits with no version tag |
+| `publish-pypi` | **`release: published`** only | `build-pypi` | **PyPI** (env `pypi`, OIDC, paused for required-reviewer approval) — **guarded** (see below) |
+| `publish-testpypi` | **`workflow_dispatch`** only | `build-pypi` | **TestPyPI** (env `testpypi`, OIDC) |
+| `publish-npm` | **`release: published`** only | `build-npm`, `publish-pypi` | **npm** (env `npm`, `NPM_TOKEN` + `--provenance`; skipped with a notice when the token is absent) — **guarded**; runs after PyPI because the extension needs the new CLI on PyPI |
+| `dry-run-npm` | **`workflow_dispatch`** only | `build-npm` | `npm publish --dry-run` |
 
-`build` checks out with `fetch-depth: 0` so hatch-vcs sees the tag → the artifact version is the
+`build-pypi` checks out with `fetch-depth: 0` so hatch-vcs sees the tag → the artifact version is the
 tag's `X.Y.Z` (a `release/X.Y.Z` or `hotfix/X.Y.Z` rehearsal dispatch instead pins `X.Y.Z` from
 the branch name — see *Versioning of the rehearsal* below).
 
@@ -87,12 +99,13 @@ helper makes it one command from the branch you're working on:
 
 ```bash
 scripts/release.sh checkpoint            # on a hotfix/* or release/* branch
-# → gh workflow run publish-pypi.yml --ref <that branch>
+# → gh workflow run release.yml --ref <that branch>
 ```
 
 1. Ensure the TestPyPI pending publisher (prereq #2) + the `testpypi` environment (#3) exist.
-2. Run the checkpoint above (or, manually: GitHub → *Actions* → **Publish to PyPI** → **Run
-   workflow** on the branch). It builds and publishes to **TestPyPI**.
+2. Run the checkpoint above (or, manually: GitHub → *Actions* → **Release** → **Run
+   workflow** on the branch). After the tests pass it builds and publishes to **TestPyPI**, and
+   runs the npm publish dry run, in the same run.
 3. Verify: `uv tool install --index-url https://test.pypi.org/simple/ 'sandesh-relay[mcp]'`
    (deps from real PyPI may need `--extra-index-url https://pypi.org/simple/`).
 
@@ -100,7 +113,7 @@ scripts/release.sh checkpoint            # on a hotfix/* or release/* branch
 >
 > | Dispatched on | TestPyPI version | Enforced by |
 > |---|---|---|
-> | `release/X.Y.Z` or `hotfix/X.Y.Z` | **exactly `X.Y.Z`**, pinned from the branch name (`SETUPTOOLS_SCM_PRETEND_VERSION`) — `hotfix/X.Y.Z` is pinned the same way as `release/X.Y.Z` | `build` refuses unless the branch suffix is `X.Y.Z` and `integrations/pi/package.json` is `X.Y.Z` (run `set-version` first); `publish-testpypi` refuses any other artifact version |
+> | `release/X.Y.Z` or `hotfix/X.Y.Z` | **exactly `X.Y.Z`**, pinned from the branch name (`SETUPTOOLS_SCM_PRETEND_VERSION`) — `hotfix/X.Y.Z` is pinned the same way as `release/X.Y.Z` | `build-pypi` refuses unless the branch suffix is `X.Y.Z` and `integrations/pi/package.json` is `X.Y.Z` (run `set-version` first); `publish-testpypi` refuses any other artifact version |
 > | `main` (production) | the `vX.Y.Z` tag at HEAD, tag-derived | `publish-testpypi` refuses a `.dev` version |
 > | anything else (`develop`, feature branches, …) | a clean **`X.Y.Z.devN`** | `no-local-version` (below) |
 >
@@ -116,7 +129,7 @@ scripts/release.sh checkpoint            # on a hotfix/* or release/* branch
 > **Real publishes happen only from `main`.** `publish-pypi` and `publish-npm` run only on a
 > published GitHub Release, and each guard refuses unless the ref is a clean `vX.Y.Z` tag whose
 > commit is an ancestor of `origin/main`. A release branch can reach TestPyPI and the npm
-> `dry-run`, never PyPI or npmjs.
+> `dry-run-npm`, never PyPI or npmjs.
 
 ---
 
@@ -206,7 +219,7 @@ directory), with a committed snapshot of the fully-migrated schema at
    sandesh migrate --dump-schema --project rel > sandesh/schema/current-schema.json
    git add sandesh/schema/current-schema.json && git commit -m "chore: refresh schema snapshot"
    ```
-2. The **snapshot-sync** gate in `.github/workflows/publish-pypi.yml` enforces this in CI: it seeds a
+2. The **snapshot-sync** gate in `.github/workflows/release.yml` enforces this in CI: it seeds a
    temp store, runs `migrate --all`, and asserts `migrate --dump-schema` **equals** the committed
    `current-schema.json` — a mismatch fails the job, so a migration added without refreshing the
    snapshot blocks the release. Keep the two in sync and the gate stays green.
