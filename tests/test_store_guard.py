@@ -88,6 +88,20 @@ def _minimal_env(xdg=None, extra=None):
     return env
 
 
+def _make_child_temp_root_and_standin(prefix):
+    """A scratch dir holding two siblings: `tmp/`, the CHILD's own temp root
+    (handed to it as `TMPDIR`), and `standin/`, a stand-in for the real store
+    that therefore sits OUTSIDE the child's temp root wherever the checkout
+    lives (a checkout under `/tmp` — a CI scratch clone — included). Returns
+    `(base, child_temp_root, standin)`; the caller removes `base`."""
+    base = tempfile.mkdtemp(prefix=prefix)
+    child_tmp = os.path.join(base, "tmp")
+    standin = os.path.join(base, "standin")
+    os.mkdir(child_tmp)
+    os.mkdir(standin)
+    return base, os.path.realpath(child_tmp), standin
+
+
 def _run_snippet(code, env, timeout=60):
     return subprocess.run(
         [_SUBPROCESS_PYTHON, "-c", code],
@@ -235,13 +249,14 @@ class Ac2RealStorePathTest(unittest.TestCase):
     the stand-in dir is never written to."""
 
     def setUp(self):
-        self.standin = tempfile.mkdtemp(prefix="sandesh-guard-test-realpath-", dir=_REPO_ROOT)
+        self.base, self.child_root, self.standin = _make_child_temp_root_and_standin(
+            "sandesh-guard-test-realpath-")
 
     def tearDown(self):
-        shutil.rmtree(self.standin, ignore_errors=True)
+        shutil.rmtree(self.base, ignore_errors=True)
 
     def test_non_temp_xdg_is_repointed_and_standin_dir_stays_empty(self):
-        env = _minimal_env(xdg=self.standin)
+        env = _minimal_env(xdg=self.standin, extra={"TMPDIR": self.child_root})
         proc = _run_snippet(_SNIPPET_REPORT_XDG_AND_DBPATH, env)
         data = _parse_json_stdout(proc)
 
@@ -249,7 +264,7 @@ class Ac2RealStorePathTest(unittest.TestCase):
             data["xdg_after"], self.standin,
             "a non-temp-rooted XDG_DATA_HOME must be overridden, not kept",
         )
-        root = _local_temp_root()
+        root = self.child_root
         self.assertTrue(
             data["xdg_after"] and data["xdg_after"].startswith(root),
             f"expected the re-pointed value under {root!r}, got {data['xdg_after']!r}",
@@ -297,13 +312,14 @@ class ImportOrderGuardTest(unittest.TestCase):
     reads os.environ at call time, so import order must not matter."""
 
     def setUp(self):
-        self.standin = tempfile.mkdtemp(prefix="sandesh-guard-test-order-", dir=_REPO_ROOT)
+        self.base, self.child_root, self.standin = _make_child_temp_root_and_standin(
+            "sandesh-guard-test-order-")
 
     def tearDown(self):
-        shutil.rmtree(self.standin, ignore_errors=True)
+        shutil.rmtree(self.base, ignore_errors=True)
 
     def test_guard_repoints_env_even_when_sandesh_db_imported_first(self):
-        env = _minimal_env(xdg=self.standin)
+        env = _minimal_env(xdg=self.standin, extra={"TMPDIR": self.child_root})
         proc = _run_snippet(_SNIPPET_IMPORT_ORDER, env)
         data = _parse_json_stdout(proc)
 
@@ -312,7 +328,7 @@ class ImportOrderGuardTest(unittest.TestCase):
             data["after_xdg"], self.standin,
             "the guard must re-point XDG_DATA_HOME regardless of import order",
         )
-        root = _local_temp_root()
+        root = self.child_root
         self.assertTrue(data["after_xdg"].startswith(root))
         self.assertEqual(data["temp_root"], root)
         self.assertTrue(
