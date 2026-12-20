@@ -11,13 +11,13 @@ Covers:
   - the CLI human-mode `tombstoned` message (`sandesh/cli.py::_print_unregister`)
   - the MCP `sandesh_unregister` tool docstring
   - the MCP `unregister` prompt's rendered text
-  - `CLAUDE.md` locked semantic #8
+  - `AGENTS.md` locked semantic #8
   - `docs/USER_GUIDE.md`
   - `sandesh/data/usage-scenarios.md`
 
 All FAIL now: the CLI message still says "It stops within one poll; re-run
 once `addressbook` shows it offline"; the MCP docstring and prompt still say
-"re-run ... once it is offline"/"re-run once the watcher is offline"; CLAUDE.md
+"re-run ... once it is offline"/"re-run once the watcher is offline"; AGENTS.md
 still says "the caller retries once it's offline"; usage-scenarios.md still
 says "re-run once offline"; USER_GUIDE.md never mentions the wait at all.
 
@@ -48,7 +48,7 @@ from tests._cli import run_cli
 from tests._clock import virtual_clock
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
 _USAGE_SCENARIOS = os.path.join(_REPO_ROOT, "sandesh", "data", "usage-scenarios.md")
 
@@ -62,7 +62,7 @@ TRACK1 = "Track 1 - Demo"
 _RERUN_TOKEN = "re-run"
 # The technical term the rest of the codebase already uses for this exact
 # wait (sandesh_db.unregister's own docstring, the archive docstring in
-# mcp_server.py, CLAUDE.md's CR-SAN-024 lineage) — the wording must describe
+# mcp_server.py, AGENTS.md's CR-SAN-024 lineage) — the wording must describe
 # the wait using it.
 _WAIT_TOKEN = "poll interval"
 
@@ -216,32 +216,32 @@ class McpUnregisterPromptWordingTest(McpUnregisterWordingSetupMixin, unittest.Is
 
 
 # --------------------------------------------------------------------------- #
-# CLAUDE.md locked semantic #8
+# AGENTS.md locked semantic #8
 # --------------------------------------------------------------------------- #
 
 
 def _extract_semantic_8(text):
-    """Slice CLAUDE.md's numbered locked-semantics list item #8 (Cooperative
+    """Slice AGENTS.md's numbered locked-semantics list item #8 (Cooperative
     tombstone eviction) up to the start of item #9 (Removal authorization)."""
     m = re.search(r"8\. \*\*Cooperative tombstone eviction\.\*\*", text)
     if m is None:
-        raise AssertionError("CLAUDE.md is missing locked semantic #8 (Cooperative tombstone eviction)")
+        raise AssertionError("AGENTS.md is missing locked semantic #8 (Cooperative tombstone eviction)")
     rest = text[m.start():]
     next_m = re.search(r"\n9\. \*\*Removal authorization\.\*\*", rest)
     return rest if next_m is None else rest[: next_m.start()]
 
 
-class ClaudeMdUnregisterWaitWordingTest(unittest.TestCase):
+class AgentsMdUnregisterWaitWordingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = _read(_CLAUDE_MD)
+        cls.text = _read(_AGENTS_MD)
         cls.section = _extract_semantic_8(cls.text)
 
     def test_locked_semantic_8_no_longer_says_the_caller_retries_once_offline(self):
         self.assertNotIn(
             "the caller retries once it's offline",
             self.section,
-            "CLAUDE.md locked semantic #8 must no longer say the caller retries "
+            "AGENTS.md locked semantic #8 must no longer say the caller retries "
             f"once offline. Got (section): {self.section!r}",
         )
 
@@ -249,7 +249,7 @@ class ClaudeMdUnregisterWaitWordingTest(unittest.TestCase):
         self.assertIn(
             _WAIT_TOKEN,
             self.section.lower(),
-            "CLAUDE.md locked semantic #8 must state the bounded wait "
+            "AGENTS.md locked semantic #8 must state the bounded wait "
             f"(the term 'poll interval(s)'). Got (section): {self.section!r}",
         )
 

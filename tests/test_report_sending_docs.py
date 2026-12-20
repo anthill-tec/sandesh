@@ -8,7 +8,7 @@ developer read must say so:
   report carries (the message id, the sender, the recipients, the subject, the kind), that the
   report is best effort within one second, and that a message sent while its board is down never
   reaches the board's timeline; it no longer says the sending arrives in a later release;
-- ``CLAUDE.md`` lists the migrations through ``0007-store-identity``, names the ``store`` table in
+- ``AGENTS.md`` lists the migrations through ``0007-store-identity``, names the ``store`` table in
   its tables list, and says the send path reports the record (``report.py``) after the commit;
 - ``README.md`` no longer says the sending arrives in a later release.
 
@@ -32,7 +32,7 @@ import unittest
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 _README = os.path.join(_REPO_ROOT, "README.md")
 
 _LATER_RELEASE = r"later release"
@@ -146,21 +146,21 @@ class UserGuideDescribesReportSendingTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# CLAUDE.md — the migrations line, the store table, the send path
+# AGENTS.md — the migrations line, the store table, the send path
 # ---------------------------------------------------------------------------
 
-class ClaudeMdDescribesReportSendingTest(unittest.TestCase):
-    """§S4: CLAUDE.md lists the migrations through 0007, names the ``store`` table and says
+class AgentsMdDescribesReportSendingTest(unittest.TestCase):
+    """§S4: AGENTS.md lists the migrations through 0007, names the ``store`` table and says
     the send path reports the record after the commit."""
 
     @classmethod
     def setUpClass(cls):
-        cls.text = _read(_CLAUDE_MD)
+        cls.text = _read(_AGENTS_MD)
 
     def test_file_layout_migrations_line_lists_through_0007(self):
         lines = [ln for ln in self.text.splitlines() if re.search(r"\bmigrations/\s", ln)]
         self.assertEqual(len(lines), 1,
-                         f"CLAUDE.md's file layout must have exactly one `migrations/` line; "
+                         f"AGENTS.md's file layout must have exactly one `migrations/` line; "
                          f"found {len(lines)}")
         line = lines[0]
         self.assertIn("0001-baseline", line,
@@ -172,14 +172,14 @@ class ClaudeMdDescribesReportSendingTest(unittest.TestCase):
     def test_tables_list_names_the_store_table(self):
         rows = [ln for ln in self.text.splitlines() if re.match(r"^\| `store` \|", ln)]
         self.assertEqual(len(rows), 1,
-                         f"CLAUDE.md's tables list must have exactly one `store` row; "
+                         f"AGENTS.md's tables list must have exactly one `store` row; "
                          f"found {len(rows)}")
         self.assertIn("store_id", rows[0],
                       "the `store` table row must name its `store_id` column")
 
     def test_names_the_report_module(self):
         _assert_matches(self, r"\breport\.py\b", self.text,
-                        "CLAUDE.md must name the report.py module")
+                        "AGENTS.md must name the report.py module")
 
     def test_send_path_reports_the_record_after_the_commit(self):
         _assert_matches(
@@ -187,7 +187,7 @@ class ClaudeMdDescribesReportSendingTest(unittest.TestCase):
             r"\breport(s|ed|ing)?\b.{0,120}?\bafter\b.{0,40}?\bcommit"
             r"|\bafter\b.{0,40}?\bcommit.{0,120}?\breport(s|ed|ing)?\b",
             _normalized(self.text),
-            "CLAUDE.md must say send() reports the record after the commit")
+            "AGENTS.md must say send() reports the record after the commit")
 
 
 # ---------------------------------------------------------------------------

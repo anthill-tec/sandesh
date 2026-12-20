@@ -73,7 +73,7 @@ def _local_temp_root():
 def _minimal_env(xdg=None, extra=None):
     """A FULLY-CONTROLLED subprocess env — built from scratch, never
     `{**os.environ, ...}` — so the machine-wide `XDG_DATA_HOME` export (see
-    CLAUDE.md gotcha / CR-SAN-049 context) can never leak into a guard
+    AGENTS.md gotcha / CR-SAN-049 context) can never leak into a guard
     scenario by accident. `xdg=None` OMITS the key entirely (the AC2 'unset'
     case); pass a string to set it explicitly."""
     env = {

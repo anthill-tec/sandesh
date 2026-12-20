@@ -14,7 +14,7 @@ Covers (CR-SAN-061 §S1 end to end, §S2):
         grant, the message (subject, body file, recipient) and every other Sandesh row
         unchanged; ``migrate --status`` reports every packaged migration applied and
         none pending; the grant still lets the project send across projects.
-  AC9 — doc pins: ``CLAUDE.md`` states the creation rule and the standing rule for
+  AC9 — doc pins: ``AGENTS.md`` states the creation rule and the standing rule for
         migrations; ``docs/research/PRD-db-migration.md`` §7 and the baseline-adoption
         line describe placement by shape; D4 still names yoyo's applied list as the only
         version tracker.
@@ -50,7 +50,7 @@ _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable
 
 _PACKAGED_MIGRATIONS_DIR = os.path.join(_REPO_ROOT, "sandesh", "migrations")
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 _PRD = os.path.join(_REPO_ROOT, "docs", "research", "PRD-db-migration.md")
 
 _ADMIN = "ops"
@@ -294,33 +294,33 @@ def _decision(markdown, label):
     return m.group(0)
 
 
-class ClaudeMdDescribesStoreCreationAndMigrationRuleTest(unittest.TestCase):
-    """AC9: CLAUDE.md states that ``_SCHEMA`` builds new stores only, that a new store
+class AgentsMdDescribesStoreCreationAndMigrationRuleTest(unittest.TestCase):
+    """AC9: AGENTS.md states that ``_SCHEMA`` builds new stores only, that a new store
     is recorded at creation and placed by its shape when unrecorded, and the standing
     rule for migrations."""
 
     @classmethod
     def setUpClass(cls):
-        cls.text = _normalized(_read(_CLAUDE_MD))
+        cls.text = _normalized(_read(_AGENTS_MD))
 
     def test_states_that_schema_builds_new_stores_only(self):
         _assert_matches(
             self, r"_schema.{0,80}?(new stores only|only new stores|only when a store is created)",
-            self.text, "CLAUDE.md must state that _SCHEMA builds new stores only")
+            self.text, "AGENTS.md must state that _SCHEMA builds new stores only")
 
     def test_states_that_a_new_store_is_recorded_at_creation(self):
-        _assert_mentions(self, "recorded at creation", self.text, "CLAUDE.md")
+        _assert_mentions(self, "recorded at creation", self.text, "AGENTS.md")
 
     def test_states_that_an_unrecorded_store_is_placed_by_its_shape(self):
-        _assert_mentions(self, "placed by its shape", self.text, "CLAUDE.md")
+        _assert_mentions(self, "placed by its shape", self.text, "AGENTS.md")
 
     def test_states_the_rule_that_every_migration_changes_the_compared_shape(self):
-        _assert_mentions(self, "changes the compared shape", self.text, "CLAUDE.md")
+        _assert_mentions(self, "changes the compared shape", self.text, "AGENTS.md")
 
     def test_states_the_rule_that_the_creation_path_writes_the_rows_a_migration_seeds(self):
         _assert_matches(
             self, r"creation path.{0,80}?seed", self.text,
-            "CLAUDE.md must state that the creation path writes any rows a migration seeds")
+            "AGENTS.md must state that the creation path writes any rows a migration seeds")
 
 
 class PrdDescribesPlacementByShapeTest(unittest.TestCase):

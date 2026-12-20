@@ -1631,7 +1631,7 @@ class MigrateCliAllFlagTest(unittest.TestCase):
 
 class MigrateCliProjectPositionTest(unittest.TestCase):
     """Regression: `--project` BEFORE the subcommand still parses (the SUPPRESS
-    common-parent pattern documented in CLAUDE.md gotchas) — migrate ignores
+    common-parent pattern documented in AGENTS.md gotchas) — migrate ignores
     the value but the flag must not break other subcommands' topology.
 
     CR-SAN-022 C3: the former after-subcommand position tests were deleted as

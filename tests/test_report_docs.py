@@ -6,7 +6,7 @@ the MCP tool ``sandesh_report``). The docs an operator and an agent read must sa
 - ``docs/USER_GUIDE.md`` has a section on reporting (a ``##``/``###`` heading naming it) that
   shows ``sandesh report``, says reporting is off by default, shows the project's Mainline turning
   it on (``--board``) and off (``--off``), and says a message's body is never reported;
-- ``CLAUDE.md`` lists the migrations through ``0006-project-report-board`` in its file layout,
+- ``AGENTS.md`` lists the migrations through ``0006-project-report-board`` in its file layout,
   and its tables list names the ``project`` table's new ``report_board`` column;
 - the MCP server's ``instructions`` and its ``sandesh://usage`` resource name ``sandesh_report``.
 
@@ -33,7 +33,7 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 _USER_GUIDE = os.path.join(_REPO_ROOT, "docs", "USER_GUIDE.md")
-_CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 _README = os.path.join(_REPO_ROOT, "README.md")
 
 
@@ -126,21 +126,21 @@ class UserGuideDescribesReportingTest(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# CLAUDE.md — the migration list and the project table's column
+# AGENTS.md — the migration list and the project table's column
 # ---------------------------------------------------------------------------
 
-class ClaudeMdDescribesReportBoardSchemaTest(unittest.TestCase):
-    """§S5: CLAUDE.md lists the migrations through 0006, and its ``project`` table row
+class AgentsMdDescribesReportBoardSchemaTest(unittest.TestCase):
+    """§S5: AGENTS.md lists the migrations through 0006, and its ``project`` table row
     names the new ``report_board`` column."""
 
     @classmethod
     def setUpClass(cls):
-        cls.text = _read(_CLAUDE_MD)
+        cls.text = _read(_AGENTS_MD)
 
     def test_file_layout_migrations_line_lists_through_0006(self):
         lines = [ln for ln in self.text.splitlines() if re.search(r"\bmigrations/\s", ln)]
         self.assertEqual(len(lines), 1,
-                         f"CLAUDE.md's file layout must have exactly one `migrations/` line; "
+                         f"AGENTS.md's file layout must have exactly one `migrations/` line; "
                          f"found {len(lines)}")
         line = lines[0]
         self.assertIn("0001-baseline", line,
@@ -152,7 +152,7 @@ class ClaudeMdDescribesReportBoardSchemaTest(unittest.TestCase):
     def test_project_table_row_names_the_report_board_column(self):
         rows = [ln for ln in self.text.splitlines() if re.match(r"^\| `project` \|", ln)]
         self.assertEqual(len(rows), 1,
-                         f"CLAUDE.md's tables list must have exactly one `project` row; "
+                         f"AGENTS.md's tables list must have exactly one `project` row; "
                          f"found {len(rows)}")
         self.assertIn("report_board", rows[0],
                       "the `project` table row must name the new `report_board` column")
