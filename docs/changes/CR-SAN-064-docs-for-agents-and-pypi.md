@@ -6,7 +6,7 @@
 **Labels:** docs, release
 **Wave:** 21 · **Release:** 0.5.1 (hotfix)
 
-**Status:** Pre-review: none — no trigger (docs plus one test; no contract, hook or other
+**Status:** COMPLETED (2026-12-20) — close approved by the owner. Pre-review: none — no trigger (docs plus one test; no contract, hook or other
 project's surface; no ruling needed). Scores 2.
 
 **Author:** Antony John
