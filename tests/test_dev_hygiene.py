@@ -9,15 +9,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import tests._store_guard as guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 # isort: on
 
+import ast
 import importlib.metadata
 import shlex
 import subprocess
 import tempfile
-
-try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
+import tomllib
 import unittest
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -146,6 +143,39 @@ class CiTwineFloorPinnedTest(unittest.TestCase):
     def test_build_job_runs_twine_check(self):
         self.assertIn(["twine", "check", "dist/*"], self.commands)
 
+
+def _python_sources(*roots):
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(os.path.join(_REPO_ROOT, root)):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            for name in filenames:
+                if name.endswith(".py"):
+                    yield os.path.join(dirpath, name)
+
+def _imports_tomli(path):
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read(), filename=path)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module or ""]
+        else:
+            continue
+        if any(name == "tomli" or name.startswith("tomli.") for name in names):
+            return True
+    return False
+
+class NoTomliFallbackTest(unittest.TestCase):
+    """CR-SAN-065 AC4 — Python 3.14 is the floor, so nothing falls back to `tomli`."""
+
+    def test_no_module_under_tests_or_sandesh_imports_tomli(self):
+        offenders = sorted(
+            os.path.relpath(path, _REPO_ROOT)
+            for path in _python_sources("tests", "sandesh")
+            if _imports_tomli(path)
+        )
+        self.assertEqual(offenders, [])
 
 class RepresentativeSuitesIsolatedStoreTest(unittest.TestCase):
     @classmethod

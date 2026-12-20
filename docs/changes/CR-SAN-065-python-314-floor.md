@@ -6,7 +6,7 @@
 **Labels:** packaging, ci, python
 **Wave:** 22 · **Release:** 0.6.0
 
-**Status:** Pre-review: none — no trigger (2 points; no contract, hook or other project's
+**Status:** COMPLETED (2026-12-21) — merge approved by the owner. Pre-review: none — no trigger (2 points; no contract, hook or other project's
 surface; its gap analysis needed no ruling). Spec approved by the owner, 2026-12-21.
 
 **Author:** Antony John

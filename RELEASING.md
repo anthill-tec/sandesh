@@ -70,7 +70,7 @@ every publish, so a failing test stops every publish:
 
 | Job | Runs on | Needs | Target |
 |---|---|---|---|
-| `test-python` | every event | — | the full unittest suite on Python 3.10 and 3.14 (temp store; `shellcheck` installed) |
+| `test-python` | every event | — | the full unittest suite on Python 3.14 (temp store; `shellcheck` installed) |
 | `test-bun` | every event | — | `integrations/pi`: `bun install`, `tsc --noEmit`, `bun test` |
 | `test-pkgbuild` | every event | — | `tests.test_pkgbuild` in an `archlinux` container (`makepkg`, `namcap`, `shellcheck`), none skipped |
 | `build-pypi` | `pull_request`, `push` (`develop`, `main`), `release`, `workflow_dispatch` | the three tests | builds sdist+wheel, `twine check`, the schema snapshot-sync gate, uploads `dist/` artifact — **CI-verifies packaging without publishing** |

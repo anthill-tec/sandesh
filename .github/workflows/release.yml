@@ -27,23 +27,19 @@ jobs:
   # ---------------------------------------------------------------------------
   test-python:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # hatch-vcs needs tags for the version
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.14"
       - name: Install shellcheck (the PKGBUILD shellcheck lint runs here too)
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck
       # [dev] carries the build backend (the wheel-layout tests build with
-      # `python -m build --no-isolation`) and tomli on 3.10.
+      # `python -m build --no-isolation`).
       - name: Dev venv at .venv (the tests run .venv/bin/python)
         run: |
           python -m venv .venv

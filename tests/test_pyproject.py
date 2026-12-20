@@ -22,10 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 # isort: on
 
-try:  # tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
+import re
+import tomllib
 import unittest
 
 # Resolve the repo root relative to this test file.
@@ -74,18 +72,13 @@ class ProjectMetadataTest(unittest.TestCase):
             "[project].requires-python must be present",
         )
 
-    def test_requires_python_gte_310(self):
-        """AC2: [project].requires-python expresses >= 3.10."""
-        rp = self.project.get("requires-python", "")
-        self.assertIn(
-            "3.10",
+    def test_requires_python_is_exactly_gte_314(self):
+        """[project].requires-python is exactly '>=3.14' — 3.14 is the floor (CR-SAN-065 AC1)."""
+        rp = self.project.get("requires-python")
+        self.assertEqual(
             rp,
-            f"[project].requires-python must mention 3.10; got {rp!r}",
-        )
-        self.assertIn(
-            ">=",
-            rp,
-            f"[project].requires-python must use '>=' constraint; got {rp!r}",
+            ">=3.14",
+            f"[project].requires-python must be exactly '>=3.14'; got {rp!r}",
         )
 
     def test_license_indicates_gpl3(self):
@@ -395,44 +388,83 @@ class BuildSystemPinnedRequiresTest(unittest.TestCase):
         )
 
 
-class GranularClassifiersTest(unittest.TestCase):
-    """AC3 — classifiers must include granular Python minor-version trove classifiers 3.10–3.13."""
+class PythonFloorClassifiersTest(unittest.TestCase):
+    """The trove classifiers name exactly the Pythons the package supports: 3.14 is the
+    floor, so `3`, `3 :: Only` and `3.14` are declared and 3.10–3.13 are gone (CR-SAN-065 AC1)."""
 
     @classmethod
     def setUpClass(cls):
         cls.data = _load_pyproject()
         cls.classifiers = cls.data.get("project", {}).get("classifiers", [])
 
-    def test_classifier_python_310(self):
-        """AC3: classifiers includes 'Programming Language :: Python :: 3.10'."""
+    def test_classifier_python_314_present(self):
+        """classifiers include 'Programming Language :: Python :: 3.14'."""
         self.assertIn(
-            "Programming Language :: Python :: 3.10",
+            "Programming Language :: Python :: 3.14",
             self.classifiers,
-            f"classifiers must include 'Programming Language :: Python :: 3.10'; got {self.classifiers!r}",
+            f"classifiers must include 'Programming Language :: Python :: 3.14'; got {self.classifiers!r}",
         )
 
-    def test_classifier_python_311(self):
-        """AC3: classifiers includes 'Programming Language :: Python :: 3.11'."""
+    def test_classifier_python_3_only_present(self):
+        """classifiers include 'Programming Language :: Python :: 3 :: Only' (§S1)."""
         self.assertIn(
-            "Programming Language :: Python :: 3.11",
+            "Programming Language :: Python :: 3 :: Only",
             self.classifiers,
-            f"classifiers must include 'Programming Language :: Python :: 3.11'; got {self.classifiers!r}",
+            f"classifiers must include 'Programming Language :: Python :: 3 :: Only'; got {self.classifiers!r}",
         )
 
-    def test_classifier_python_312(self):
-        """AC3: classifiers includes 'Programming Language :: Python :: 3.12'."""
+    def test_classifier_python_3_present(self):
+        """classifiers keep the major-version 'Programming Language :: Python :: 3' (§S1)."""
         self.assertIn(
-            "Programming Language :: Python :: 3.12",
+            "Programming Language :: Python :: 3",
             self.classifiers,
-            f"classifiers must include 'Programming Language :: Python :: 3.12'; got {self.classifiers!r}",
+            f"classifiers must include 'Programming Language :: Python :: 3'; got {self.classifiers!r}",
         )
 
-    def test_classifier_python_313(self):
-        """AC3: classifiers includes 'Programming Language :: Python :: 3.13'."""
-        self.assertIn(
-            "Programming Language :: Python :: 3.13",
-            self.classifiers,
-            f"classifiers must include 'Programming Language :: Python :: 3.13'; got {self.classifiers!r}",
+    def test_classifiers_below_314_absent(self):
+        """classifiers name none of 3.10, 3.11, 3.12, 3.13 — those Pythons are below the floor."""
+        below_floor = [
+            f"Programming Language :: Python :: 3.{minor}" for minor in (10, 11, 12, 13)
+        ]
+        present = [c for c in below_floor if c in self.classifiers]
+        self.assertEqual(
+            present,
+            [],
+            f"classifiers must not name a Python below 3.14; found {present!r}",
+        )
+
+
+# A PEP 508 marker that bounds the interpreter version from above, e.g.
+# `python_version < '3.11'` or `python_full_version <= "3.13.2"`.
+_PY_UPPER_MARKER_RE = re.compile(
+    r"python(?:_full)?_version\s*(<=|<|==)\s*['\"](\d+)\.(\d+)"
+)
+
+
+class OptionalDependenciesPythonFloorTest(unittest.TestCase):
+    """No optional dependency is conditional on a Python below the 3.14 floor (CR-SAN-065 AC1):
+    such an entry can never apply to a supported interpreter."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = _load_pyproject()
+        cls.opt_deps = cls.data.get("project", {}).get("optional-dependencies", {})
+
+    def test_no_optional_dependency_conditional_on_python_below_314(self):
+        """No [project.optional-dependencies] entry carries a python_version marker that
+        only selects a Python below 3.14 (e.g. the old `tomli; python_version < '3.11'`)."""
+        offending = []
+        for extra, entries in self.opt_deps.items():
+            for entry in entries:
+                for op, major, minor in _PY_UPPER_MARKER_RE.findall(entry):
+                    bound = (int(major), int(minor))
+                    if (op == "<" and bound <= (3, 14)) or (op in ("<=", "==") and bound < (3, 14)):
+                        offending.append((extra, entry))
+        self.assertEqual(
+            offending,
+            [],
+            "no optional dependency may be conditional on a Python below 3.14; "
+            f"found {offending!r}",
         )
 
 

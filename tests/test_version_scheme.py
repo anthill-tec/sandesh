@@ -40,6 +40,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 # ---------------------------------------------------------------------------
@@ -48,16 +49,6 @@ import unittest
 # ---------------------------------------------------------------------------
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PYPROJECT = os.path.join(REPO, "pyproject.toml")
-
-# tomllib is stdlib from Python 3.11+; fall back to tomli for 3.10.
-try:
-    import tomllib  # Python 3.11+
-except ModuleNotFoundError:
-    try:
-        import tomli as tomllib  # type: ignore[no-redef]
-    except ModuleNotFoundError:
-        tomllib = None  # type: ignore[assignment]
-
 
 class VersionSchemeConfigTest(unittest.TestCase):
     """AC1 (config half) — pyproject.toml must declare local_scheme = "no-local-version".
@@ -68,11 +59,6 @@ class VersionSchemeConfigTest(unittest.TestCase):
     """
 
     def setUp(self):
-        if tomllib is None:
-            self.skipTest(
-                "tomllib/tomli not available — cannot parse pyproject.toml. "
-                "Python 3.11+ has tomllib in stdlib; 3.10 needs 'pip install tomli'."
-            )
         self.assertTrue(
             os.path.isfile(PYPROJECT),
             msg=f"pyproject.toml not found at expected path: {PYPROJECT}",
