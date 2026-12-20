@@ -60,8 +60,8 @@ The owner's rulings for any agent working here. They bind as written.
 
 **The agent surface.**
 
-- Sandesh's agent surface (the CLI's `--format toon|json` and the Pi extension) follows the ten
-  AXI principles. The contract is `docs/research/PRD-axi-toon.md` §4.0; the shaping lives once,
+- Sandesh's agent surface (`sandesh-axi`, TOON by default; the CLI's `--format toon|json`; and
+  the Pi extension) follows the ten AXI principles. Agent-facing docs lead with `sandesh-axi`. The contract is `docs/research/PRD-axi-toon.md` §4.0; the shaping lives once,
   in the CLI.
 - Sandesh's orchestrator dogfoods its own Pi extension: the `sandesh_*` tools, never a
   hand-run `sandesh notify`.

@@ -269,9 +269,11 @@ by default (`--format json` is allowed; `--format human` is refused — use `san
 for human text), and every `help[]` hint names `sandesh-axi`. It sits beside
 `sandesh-mcp` (MCP hosts) and sandesh-pi (the Pi extension).
 
-- **Select it:** `--format {human,toon,json}` before *or* after the verb
-  (`sandesh --format toon inbox …` ≡ `sandesh inbox … --format toon`), or set
-  `$SANDESH_FORMAT`. Default `human`; an invalid env value exits 2 naming the three.
+- **Select it:** run `sandesh-axi` (TOON unless `--format json` or
+  `$SANDESH_FORMAT=json`). Plain `sandesh` gives the same envelopes with
+  `--format {toon,json}` before *or* after the verb (`sandesh --format toon inbox …` ≡
+  `sandesh inbox … --format toon`) or `$SANDESH_FORMAT`; its default is `human`, and an
+  invalid env value exits 2 naming the three. The examples below use `sandesh-axi`.
 - **Envelope shape:** `axi:` → `verb`, `ok`, the verb's flat result fields, `context`
   (`project`, plus `address` on the verbs that act for one), optional `help[N]`
   (1–3 next-step command templates with `<addr>`/`<id>` placeholders), and `warnings`
@@ -296,12 +298,12 @@ for human text), and every `help[]` hint names `sandesh-axi`. It sits beside
 - **Idempotent no-ops are `ok: true`:** `register` of an existing address →
   `result: already`; `unregister` of an absent one → `result: absent`; `archive` of an
   archived project → `result: already` (human mode still exits as before).
-- **Home view:** a bare `sandesh` (machine mode only) or `sandesh status` answers
+- **Home view:** a bare `sandesh-axi` (or `sandesh` in machine mode) or `status` answers
   "who am I, am I listening, how much is unread" in one call — it needs
   `$SANDESH_PROJECT` (or `--project`) **and** `$SANDESH_ADDRESS`, else `ok: false`
   naming both, exit 2.
 
-`sandesh --project Demo --format toon addressbook`:
+`sandesh-axi --project Demo addressbook`:
 
 ```text
 axi:
@@ -313,11 +315,11 @@ axi:
   listening: 0/2
   context:
     project: Demo
-  help[2]: "sandesh --project Demo send --from <addr> --to <addr> --subject \"<subject>\"",sandesh --project Demo notify --to <addr>
+  help[2]: "sandesh-axi --project Demo send --from <addr> --to <addr> --subject \"<subject>\"",sandesh-axi --project Demo notify --to <addr>
   warnings: []
 ```
 
-`sandesh --project Demo inbox --to "Track 1 - Demo" --format toon`:
+`sandesh-axi --project Demo inbox --to "Track 1 - Demo"`:
 
 ```text
 axi:
@@ -330,11 +332,11 @@ axi:
   context:
     project: Demo
     address: Track 1 - Demo
-  help[2]: sandesh --project Demo fetch --to <addr>,sandesh --project Demo thread --id <id>
+  help[2]: sandesh-axi --project Demo fetch --to <addr>,sandesh-axi --project Demo thread --id <id>
   warnings: []
 ```
 
-**The listener in machine mode.** `sandesh notify … --format toon` sends its progress
+**The listener in machine mode.** `sandesh-axi notify …` sends its progress
 lines to stderr and, on **every** way it stops, writes one final envelope
 (`verb: notify`, `exit`, `address`, `project`, `unread`) — so the agent that launched
 it in the background can read *why* without scraping the banner:
