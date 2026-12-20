@@ -67,7 +67,6 @@ Run (from the repo root):
 
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import json
 import os
 import sqlite3
@@ -75,7 +74,6 @@ import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -83,48 +81,8 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from sandesh import sandesh_db as sdb
-from sandesh import cli
 from sandesh import _toon
-
-
-def run_cli(argv, env=None):
-    """Run cli.main(argv) in-process; returns (code, stdout, stderr).
-
-    Mirrors tests/test_axi_cli_format.py's run_cli — handles both a plain
-    int return and SystemExit (argparse -> exit(2); the house
-    `sys.exit(f"[sandesh] {msg}")` single-arg idiom -> exit 1, matching what
-    a real subprocess would report for that idiom).
-    """
-    prev = {}
-    if env:
-        for k, v in env.items():
-            prev[k] = os.environ.get(k)
-            os.environ[k] = v
-    out_buf, err_buf = io.StringIO(), io.StringIO()
-    try:
-        with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            try:
-                rc = cli.main(argv)
-                if rc is None:
-                    rc = 0
-            except SystemExit as exc:
-                code = exc.code
-                if code is None:
-                    rc = 0
-                elif isinstance(code, int):
-                    rc = code
-                else:
-                    text = str(code)
-                    err_buf.write(text if text.endswith("\n") else text + "\n")
-                    rc = 1
-    finally:
-        if env:
-            for k, v in prev.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-    return rc, out_buf.getvalue(), err_buf.getvalue()
+from tests._cli import run_cli  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #

@@ -30,17 +30,15 @@ Run:
 
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
 import re
 import shutil
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 
 from sandesh import sandesh_db as sdb
-from sandesh import cli
 from sandesh import mcp_server
+from tests._cli import run_cli  # noqa: E402
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
@@ -65,43 +63,6 @@ _WAIT_TOKEN = "poll interval"
 def _read(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
-
-
-def run_cli(argv, env=None):
-    """Run cli.main(argv) in-process; returns (code, stdout, stderr).
-
-    Mirrors tests/test_axi_verbs.py's run_cli.
-    """
-    prev = {}
-    if env:
-        for k, v in env.items():
-            prev[k] = os.environ.get(k)
-            os.environ[k] = v
-    out_buf, err_buf = io.StringIO(), io.StringIO()
-    try:
-        with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            try:
-                rc = cli.main(argv)
-                if rc is None:
-                    rc = 0
-            except SystemExit as exc:
-                code = exc.code
-                if code is None:
-                    rc = 0
-                elif isinstance(code, int):
-                    rc = code
-                else:
-                    text = str(code)
-                    err_buf.write(text if text.endswith("\n") else text + "\n")
-                    rc = 1
-    finally:
-        if env:
-            for k, v in prev.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-    return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
 # --------------------------------------------------------------------------- #
