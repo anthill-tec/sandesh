@@ -1,5 +1,11 @@
 # @anthill-tec/sandesh-pi
 
+[![npm](https://img.shields.io/npm/v/@anthill-tec/sandesh-pi)](https://www.npmjs.com/package/@anthill-tec/sandesh-pi)
+[![Release](https://github.com/anthill-tec/sandesh/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/anthill-tec/sandesh/actions/workflows/release.yml)
+
+**0.5.0:** adds `sandesh_report` (17 tools) — set, clear or read the Crucible board a project
+reports its message records to. Requires the `sandesh` CLI 0.5.0: upgrade both together.
+
 A [Pi](https://pi.dev) extension that exposes [Sandesh](https://github.com/anthill-tec/sandesh)
 — a tiny, standalone, multi-project messaging system for cooperating agent/orchestrator
 sessions — as native Pi tools, plus a supervised wake watcher that re-enters the Pi session

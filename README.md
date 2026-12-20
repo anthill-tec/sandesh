@@ -2,14 +2,16 @@
 
 <!-- mcp-name: io.github.anthill-tec/sandesh -->
 
+[![CI](https://github.com/anthill-tec/sandesh/actions/workflows/release.yml/badge.svg)](https://github.com/anthill-tec/sandesh/actions) [![PyPI](https://img.shields.io/pypi/v/sandesh-relay)](https://pypi.org/p/sandesh-relay) [![npm](https://img.shields.io/npm/v/@anthill-tec/sandesh-pi)](https://npmjs.com/package/@anthill-tec/sandesh-pi)
+
 **संदेश** (Sanskrit/Hindi: *message · dispatch*) — a tiny, standalone, multi-project
 **messaging system for cooperating agent/orchestrator sessions**. A SQLite-backed
 maildir + a mailbox watcher, pure Python stdlib (no third-party deps).
 
-**Latest release** ([see all releases](https://github.com/anthill-tec/sandesh/releases)) —
-the global store (one DB for all projects, cross-project messaging behind an admin grant,
-archive→tombstone lifecycle), inbox filters + FTS5 search (CLI/MCP/Pi), 13 MCP tools, and
-the Pi extension at full parity.
+**Latest release: 0.5.0** ([all releases](https://github.com/anthill-tec/sandesh/releases)) —
+reporting to Crucible (`sandesh report`: each sent message's record, never its body, goes to
+the project's board), **`sandesh-axi`** (the CLI in TOON by default, for agents), the Pi
+extension at 17 tools (needs CLI 0.5.0), and a first-use store that keeps its data.
 
 Built for the "Model-B" parallel-orchestration pattern (a Mainline coordinator +
 worker *Track* sessions that can't talk to each other directly), but project-agnostic.
@@ -201,11 +203,8 @@ python3 -m unittest -v          # from the repo root (stdlib-only: CLI + library
 
 ## Roadmap
 
-Shipped: the MCP server (stdio, `[mcp]` extra), packaging + OIDC PyPI publish, the
-official **MCP Registry** listing (`io.github.anthill-tec/sandesh`), and the **Pi
-extension** with native wake ([`integrations/pi/`](integrations/pi/), npm
-`@anthill-tec/sandesh-pi`). Registry publishes (PyPI / MCP-registry / npm) are
-maintainer actions — see [RELEASING.md](RELEASING.md).
+Shipped: the MCP server, the MCP Registry listing (`io.github.anthill-tec/sandesh`) and the
+[Pi extension](integrations/pi/). Publishing: [RELEASING.md](RELEASING.md).
 
 ## License
 
