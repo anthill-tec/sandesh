@@ -199,6 +199,15 @@ class _Failed(Exception):
         self.fields = dict(fields)
 
 
+def _error_envelope(verb, message, context):
+    """`axi.error_envelope` with its generic recovery hint naming the command
+    that was run (`_PROG`); `axi.py`'s own default stays `sandesh` for the MCP
+    server, which shares it."""
+    env = axi.error_envelope(verb, ValueError(message), context)
+    env.help = [f"Resolve the reported error, then retry `{_PROG} {verb}`."]
+    return env
+
+
 def _usage_envelope(verb, prog, message, context):
     """The exit-2 usage-error envelope (§S4b): `ok:false error` + `help[]`
     naming the verb's --help (and, at the top level, the valid global flags)."""
@@ -252,7 +261,7 @@ def _run_machine(args, fmt):
             if not isinstance(exc.code, str):
                 raise
             msg = exc.code[len(_ERR_PREFIX):] if exc.code.startswith(_ERR_PREFIX) else exc.code
-            axi.emit(axi.error_envelope(verb, ValueError(msg), context), fmt)
+            axi.emit(_error_envelope(verb, msg, context), fmt)
             return 1
     rc, error, fields, help_, exited = 0, None, {}, [], False
     error_help = None
@@ -286,7 +295,7 @@ def _run_machine(args, fmt):
     if error is None:
         env = axi.Envelope(verb, True, fields, context, help_)
     else:
-        env = axi.error_envelope(verb, ValueError(error), context)
+        env = _error_envelope(verb, error, context)
         if error_help:
             env.help = error_help
         if fields:                      # _Failed: the partial result + error
@@ -1463,7 +1472,36 @@ AXI_FN = {
 _EMITS_OWN_ENVELOPE = frozenset({"notify"})
 
 
-def build_parser(axi_format="human", axi_context=None, prog="sandesh"):
+def _main_epilog(prog, default_format):
+    """The top-level --help epilog, naming `prog` and its default format. A
+    machine default (`sandesh-axi`) refuses human and points at plain `sandesh`."""
+    if default_format == "human":
+        fmt_lines = (
+            "  --format {human,toon,json}   before or after the verb, or $SANDESH_FORMAT;\n"
+            "                               default human. toon/json print one AXI envelope\n"
+            "                               on stdout (human text -> stderr; exit codes\n"
+            "                               unchanged). Envelope shape, --fields/--limit/\n"
+        )
+    else:
+        fmt_lines = (
+            "  --format {toon,json}         before or after the verb, or $SANDESH_FORMAT;\n"
+            f"                               default {default_format}. toon/json print one AXI envelope\n"
+            "                               on stdout (human text -> stderr; exit codes\n"
+            "                               unchanged). --format human is refused (exit 2):\n"
+            "                               for human output run plain `sandesh`.\n"
+            "                               Envelope shape, --fields/--limit/\n"
+        )
+    return (
+        "machine output (for agents):\n"
+        + fmt_lines
+        + "                               --full, the home view and the notify exit table:\n"
+        "                               docs/USER_GUIDE.md, section \"Machine output for\n"
+        "                               agents\" (https://axi.md, https://toonformat.dev)\n"
+        + f"{'  ' + prog + ' <verb> --help':<31}the per-verb reference"
+    )
+
+
+def build_parser(axi_format="human", axi_context=None, prog="sandesh", default_format="human"):
     # --project is shared so it works BOTH before and after the subcommand:
     #   sandesh --project X setup    AND    sandesh setup --project X
     # Same SUPPRESS idiom for --format (CR-SAN-047 §S3), on its own parent so the
@@ -1471,7 +1509,7 @@ def build_parser(axi_format="human", axi_context=None, prog="sandesh"):
     # --format after the verb.
     fmt_common = _Parser(add_help=False)
     fmt_common.add_argument("--format", choices=list(axi.FORMATS), default=argparse.SUPPRESS,
-                            help="output format (overrides $SANDESH_FORMAT; default human)")
+                            help=f"output format (overrides $SANDESH_FORMAT; default {default_format})")
     common = _Parser(add_help=False, parents=[fmt_common])
     # SUPPRESS: an absent --project in one position must not clobber a value given in
     # the other (so it works both before AND after the subcommand).
@@ -1484,17 +1522,7 @@ def build_parser(axi_format="human", axi_context=None, prog="sandesh"):
     ap = _Parser(prog=prog, parents=[common],
                  description="Sandesh messaging CLI (standalone).",
                  formatter_class=argparse.RawDescriptionHelpFormatter,
-                 epilog=(
-                     "machine output (for agents):\n"
-                     "  --format {human,toon,json}   before or after the verb, or $SANDESH_FORMAT;\n"
-                     "                               default human. toon/json print one AXI envelope\n"
-                     "                               on stdout (human text -> stderr; exit codes\n"
-                     "                               unchanged). Envelope shape, --fields/--limit/\n"
-                     "                               --full, the home view and the notify exit table:\n"
-                     "                               docs/USER_GUIDE.md, section \"Machine output for\n"
-                     "                               agents\" (https://axi.md, https://toonformat.dev)\n"
-                     "  sandesh <verb> --help        the per-verb reference"
-                 ))
+                 epilog=_main_epilog(prog, default_format))
     ap.add_argument("--version", action="version", version=f"{prog} {__version__}")
     # required=False (§S4b): a bare `sandesh` is the machine-mode home view;
     # main() re-creates argparse's "required" error for human mode.
@@ -1615,7 +1643,7 @@ def build_parser(axi_format="human", axi_context=None, prog="sandesh"):
             "when it stops, your harness wakes you. It can stop for several reasons:\n"
             "\n"
             "Why the listener stopped\n"
-            "  mail arrived   new 'to' mail is waiting — resume and `sandesh fetch`.\n"
+            f"  mail arrived   new 'to' mail is waiting — resume and `{prog} fetch`.\n"
             "  timed out      no mail arrived before --timeout expired — just relaunch\n"
             "                 the listener and keep waiting.\n"
             "  project retired (tombstoned) — the whole project was permanently\n"
@@ -1786,7 +1814,7 @@ def _parse(argv, pre_fmt, pre_ctx, prog="sandesh", default_format="human"):
     "required" error (unchanged, exit 2); in machine mode it is the home view
     (§S4b), resolved by main(). The parser is a local here so it is released
     as soon as parsing is done."""
-    parser = build_parser(pre_fmt, pre_ctx, prog=prog)
+    parser = build_parser(pre_fmt, pre_ctx, prog=prog, default_format=default_format)
     args = parser.parse_args(argv)
     if args.cmd is None and _resolve_format(args, default_format) == "human":
         parser.error("the following arguments are required: cmd")
