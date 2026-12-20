@@ -34,21 +34,27 @@ Run (from the repo root):
   or   PYTHONPATH=. .venv/bin/python tests/test_inbox_with_body.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import tempfile
 import unittest
 
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as sdb  # noqa: E402
-from sandesh import mcp_server  # noqa: E402
-from tests._cli import run_cli  # noqa: E402
 
 PROJ = "Demo"
 MAINLINE = "Mainline - Demo"

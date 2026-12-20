@@ -23,23 +23,28 @@ Every CLI subprocess gets the test's temp ``XDG_DATA_HOME`` in its ``env=``
 (``TempStore``); the real global store is never touched.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import re
 import sqlite3
 import subprocess
-import sys
 import unittest
 import unittest.mock
+
+from sandesh import sandesh_db as s
+from tests._store_guard import TempStore
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
 
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable
@@ -283,7 +288,7 @@ def _section(markdown, heading_prefix):
 
 def _decision(markdown, label):
     """The paragraph of the ``**<label> — …**`` decision, up to the next blank line."""
-    m = re.search(r"\*\*" + re.escape(label) + r" —.*?(?=\n\s*\n|\Z)", markdown, re.S)
+    m = re.search(r"\*\*" + re.escape(label) + r" —.*?(?=\n\s*\n|\Z)", markdown, re.DOTALL)
     if m is None:
         raise AssertionError(f"decision {label} not found")
     return m.group(0)

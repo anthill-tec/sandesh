@@ -27,10 +27,15 @@ Run targeted:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import re
 import shutil
 import subprocess
 import tarfile
@@ -71,8 +76,6 @@ class WorkflowExistsTest(unittest.TestCase):
 
     def test_workflow_file_is_non_empty(self):
         """AC1: the workflow file must be non-empty (a real YAML doc, not a placeholder)."""
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet (see test_workflow_file_exists)")
         text = _read_workflow()
         self.assertGreater(
             len(text.strip()),
@@ -85,8 +88,6 @@ class WorkflowTriggersTest(unittest.TestCase):
     """AC1 (triggers) + AC4 — the workflow must have the correct on: triggers."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_on_release_published_trigger(self):
@@ -137,8 +138,6 @@ class PublishPyPIJobTest(unittest.TestCase):
     """AC2 — the publish-pypi job must use OIDC trusted publishing (no API token)."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_publish_pypi_job_exists(self):
@@ -230,8 +229,6 @@ class PublishTestPyPIJobTest(unittest.TestCase):
     """AC2b — a publish-testpypi job must exist, gated to workflow_dispatch."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_publish_testpypi_job_exists(self):
@@ -276,8 +273,6 @@ class BuildJobFetchDepthTest(unittest.TestCase):
     """AC5 — the build-pypi job's checkout step must use fetch-depth: 0."""
 
     def setUp(self):
-        if not os.path.isfile(_WORKFLOW_PATH):
-            self.skipTest("Workflow file does not exist yet")
         self._text = _read_workflow()
 
     def test_build_job_checkout_fetch_depth_zero(self):

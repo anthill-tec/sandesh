@@ -12,9 +12,14 @@ tests skip cleanly via `setUpClass` guards.
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import re
+# isort: on
+
 import subprocess
 import unittest
 
@@ -28,7 +33,7 @@ _SRCINFO_PATH = os.path.join(_REPO_ROOT, "packaging", "aur", ".SRCINFO")
 
 def _read_pkgbuild() -> str:
     """Return the raw PKGBUILD text. Caller must guard with exists check."""
-    with open(_PKGBUILD_PATH, "r", encoding="utf-8") as fh:
+    with open(_PKGBUILD_PATH, encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -54,8 +59,6 @@ class PkgbuildMetadataTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PKGBUILD_PATH):
-            raise unittest.SkipTest("PKGBUILD missing — skipping metadata assertions")
         cls.text = _read_pkgbuild()
 
     def test_pkgname_is_sandesh_relay(self):
@@ -162,8 +165,6 @@ class PkgbuildBuildPackageTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PKGBUILD_PATH):
-            raise unittest.SkipTest("PKGBUILD missing — skipping build/package assertions")
         cls.text = _read_pkgbuild()
 
     def test_build_function_present(self):
@@ -228,8 +229,6 @@ class PkgbuildSourceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PKGBUILD_PATH):
-            raise unittest.SkipTest("PKGBUILD missing — skipping source assertions")
         cls.text = _read_pkgbuild()
 
     def test_source_array_present(self):
@@ -282,15 +281,6 @@ class SrcInfoSyncTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        missing = []
-        if not os.path.isfile(_PKGBUILD_PATH):
-            missing.append("PKGBUILD")
-        if not os.path.isfile(_SRCINFO_PATH):
-            missing.append(".SRCINFO")
-        if missing:
-            raise unittest.SkipTest(
-                f"Skipping .SRCINFO sync check — missing: {', '.join(missing)}"
-            )
         # Check makepkg availability
         result = subprocess.run(
             ["which", "makepkg"],
@@ -313,7 +303,7 @@ class SrcInfoSyncTest(unittest.TestCase):
             0,
             f"makepkg --printsrcinfo failed: {result.stderr}",
         )
-        with open(_SRCINFO_PATH, "r", encoding="utf-8") as fh:
+        with open(_SRCINFO_PATH, encoding="utf-8") as fh:
             committed = fh.read()
 
         # Normalize: strip trailing whitespace per line, strip trailing newlines.
@@ -336,8 +326,6 @@ class NamcapLintTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PKGBUILD_PATH):
-            raise unittest.SkipTest("PKGBUILD missing — skipping namcap lint")
         result = subprocess.run(
             ["which", "namcap"],
             capture_output=True,
@@ -360,14 +348,14 @@ class NamcapLintTest(unittest.TestCase):
         # Record warnings (informational — not a failure).
         if warning_lines:
             print(
-                f"\nnamcap warnings (non-blocking):\n"
+                "\nnamcap warnings (non-blocking):\n"
                 + "\n".join(f"  {w}" for w in warning_lines)
             )
 
         self.assertEqual(
             error_lines,
             [],
-            f"namcap reported errors on PKGBUILD:\n"
+            "namcap reported errors on PKGBUILD:\n"
             + "\n".join(f"  {e}" for e in error_lines),
         )
 
@@ -380,8 +368,6 @@ class ShellcheckLintTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_PKGBUILD_PATH):
-            raise unittest.SkipTest("PKGBUILD missing — skipping shellcheck lint")
         result = subprocess.run(
             ["which", "shellcheck"],
             capture_output=True,

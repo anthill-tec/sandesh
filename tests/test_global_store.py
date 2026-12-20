@@ -24,14 +24,19 @@ Run via the Crucible (uses .venv interpreter):
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import sqlite3
-from contextlib import closing
-import sys
 import tempfile
 import unittest
+from contextlib import closing
 
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -864,6 +869,7 @@ class CallerIntegrationSmokeTest(_GlobalTempDataHome):
         """Run cli.main(argv) and capture stdout. Returns (exit_code, stdout_lines)."""
         import io
         from contextlib import redirect_stdout
+
         from sandesh import cli
         buf = io.StringIO()
         with redirect_stdout(buf):

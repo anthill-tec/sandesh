@@ -64,28 +64,32 @@ Run (from the repo root):
   or   PYTHONPATH=. .venv/bin/python tests/test_axi_disclosure.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
 import shutil
 import signal
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
+from sandesh import (
+    _toon,
+    cli,
+)
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import _toon  # noqa: E402
-from sandesh import cli  # noqa: E402
-from sandesh import sandesh_db as sdb  # noqa: E402
-
-
-from tests._cli import run_cli  # noqa: E402
-
 
 # Known verb prefixes a help[] template may start with (P10/P9 conformance
 # check) — mirrors cli.py's registered subcommands + the new AC14 `status`.

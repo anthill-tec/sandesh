@@ -33,20 +33,27 @@ Tier note: these tests open loopback sockets and spawn the CLI and the MCP serve
 fleet vocabulary they are integration-tier; the project keeps one flat ``tests/`` directory.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap  # noqa: E401, E702, I001
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import json
 import subprocess
 import unittest
 import unittest.mock
 
-from mcp import ClientSession, StdioServerParameters  # noqa: E402
-from mcp.client.stdio import stdio_client  # noqa: E402
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
-from sandesh import _toon  # noqa: E402
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._board_stub import start_board_stub  # noqa: E402
-from tests._store_guard import TempStore  # noqa: E402
+from sandesh import _toon
+from sandesh import sandesh_db as s
+from tests._board_stub import start_board_stub
+from tests._store_guard import TempStore
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")

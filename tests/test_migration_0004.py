@@ -29,27 +29,30 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_migration_0004 --agent red-cr023-c1
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import sqlite3
-from contextlib import closing
-import sys
 import tempfile
 import unittest
+from contextlib import closing
+
+from tests._migrate_helpers import rollback_until
 
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SNAPSHOT_PATH = os.path.join(_REPO_ROOT, "sandesh", "schema", "current-schema.json")
-
 # Ensure the sandesh pkg is importable.
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from tests._migrate_helpers import rollback_until  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # Shared helpers (mirroring the patterns in test_migration_0003.py)

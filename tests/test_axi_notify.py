@@ -52,31 +52,38 @@ Run targeted (Crucible client resolves the venv interpreter):
   PYTHONPATH=. .venv/bin/python tests/test_axi_notify.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import contextlib
 import io
 import json
-import os
 import shutil
 import signal
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
+from sandesh import (
+    _toon,
+    cli,
+    notify,
+)
+from sandesh import sandesh_db as sdb
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import _toon  # noqa: E402
-from sandesh import cli  # noqa: E402
-from sandesh import notify  # noqa: E402
-from sandesh import sandesh_db as sdb  # noqa: E402
 
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable

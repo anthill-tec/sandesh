@@ -31,14 +31,19 @@ Run targeted (Crucible client resolves the venv interpreter):
   PYTHONPATH=. .venv/bin/python tests/test_unregister_wait.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import contextlib
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import contextlib
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -46,6 +51,7 @@ import unittest
 
 from sandesh import _toon
 from sandesh import sandesh_db as sdb
+from tests._clock import virtual_clock
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
@@ -127,13 +133,15 @@ class UnregisterLibraryWaitTest(unittest.TestCase):
         """AC1: wait_secs omitted + SANDESH_POLL_SECONDS=3 -> a notifier that
         never goes offline (held by this test process's own pid) makes
         unregister wait >= 6s (2 * poll_interval) before returning
-        ('tombstoned', pid) — the default is two poll intervals."""
+        ('tombstoned', pid) — the default is two poll intervals. The wait runs on
+        the store's virtual clock (tests/_clock.py): the same deadline and polls,
+        without the six real seconds."""
         os.environ["SANDESH_POLL_SECONDS"] = "3"
         sdb.notifier_acquire(self.con, TRACK1, os.getpid(), "tok-b", "host")
 
-        start = time.monotonic()
-        verdict, pid = sdb.unregister(self.con, TRACK1, requester=MAINLINE, project=PROJ)
-        elapsed = time.monotonic() - start
+        with virtual_clock() as clock:
+            verdict, pid = sdb.unregister(self.con, TRACK1, requester=MAINLINE, project=PROJ)
+        elapsed = clock.elapsed
 
         self.assertEqual(verdict, "tombstoned")
         self.assertEqual(pid, os.getpid())
@@ -141,6 +149,9 @@ class UnregisterLibraryWaitTest(unittest.TestCase):
             elapsed, 6.0,
             f"default wait must be >= 2 * poll_interval (6s with SANDESH_POLL_SECONDS=3); "
             f"got {elapsed}s")
+        self.assertLess(
+            elapsed, 7.0,
+            f"default wait must end at 2 * poll_interval (6s), not run past it; got {elapsed}s")
         self.assertTrue(sdb.is_active(self.con, TRACK1))
 
     def test_live_notifier_that_stays_live_returns_tombstoned_after_bounded_wait(self):

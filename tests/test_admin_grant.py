@@ -28,16 +28,23 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_admin_grant --agent red-cr023-c2
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
-import shutil
-import sqlite3
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
+import shutil
 import tempfile
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+
+from sandesh import cli
+from sandesh import sandesh_db as s
 
 # Repo root — resolve from this file so it works regardless of cwd.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -46,8 +53,6 @@ _INSTALL_SH = os.path.join(_REPO_ROOT, "install.sh")
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
-from sandesh import cli
 
 
 # ---------------------------------------------------------------------------
@@ -1095,8 +1100,7 @@ class CliGrantSubcommandTest(_TempDataHome):
         rc, _, _ = self._run_cli([
             "grant", "--cross-project", "--project", self.P2, "--by", "ops",
         ])
-        if rc != 0:
-            self.skipTest("grant subcommand not yet registered — skipping DB state check")
+        self.assertEqual(rc, 0, "`grant --cross-project` must succeed before its DB write is checked")
         # Refresh the connection to see the written data.
         self.con.close()
         self.con = s.connect()
@@ -1188,8 +1192,7 @@ class CliRevokeSubcommandTest(_TempDataHome):
         rc, _, _ = self._run_cli([
             "revoke", "--cross-project", "--project", self.P2, "--by", "ops",
         ])
-        if rc != 0:
-            self.skipTest("revoke subcommand not yet registered — skipping DB state check")
+        self.assertEqual(rc, 0, "`revoke --cross-project` must succeed before its DB write is checked")
         self.con.close()
         self.con = s.connect()
         row = self._raw_project_row(self.P2)
@@ -1235,7 +1238,6 @@ class CliAdminSubcommandAbsentTest(_TempDataHome):
         # 'admin' should not appear as a listed subcommand
         # We check that if it appears it's not in a subcommand position.
         # Use a conservative check: 'admin' as a standalone word in subcommand listing.
-        import re
         # Look for 'admin' as a subcommand in usage/choices (not as part of another word)
         self.assertNotRegex(
             combined,

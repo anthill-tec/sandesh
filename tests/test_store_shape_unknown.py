@@ -31,26 +31,31 @@ and in a CLI subprocess by shadow ``yoyo`` / ``jsonschema`` packages, first on
 ``PYTHONPATH``, that raise ImportError (as ``tests/test_first_use_store.py`` does).
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import contextlib
 import io
-import os
 import shutil
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock
 
+from sandesh import migrate
+from sandesh import sandesh_db as s
+from tests._store_guard import TempStore, temp_root
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import migrate  # noqa: E402
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import TempStore, temp_root  # noqa: E402
 
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 _SUBPROCESS_PYTHON = _VENV_PYTHON if os.path.exists(_VENV_PYTHON) else sys.executable
@@ -349,7 +354,7 @@ class StoreWithFailingCustomChainShapeUnknownTest(_Cases.UnplaceableStore):
 class StoreShapeUnknownImportTest(unittest.TestCase):
 
     def test_store_shape_unknown_is_an_exception_importable_from_sandesh_db(self):
-        from sandesh.sandesh_db import (  # noqa: PLC0415
+        from sandesh.sandesh_db import (
             StoreShapeUnknown,  # pyright: ignore[reportAttributeAccessIssue]
         )
         self.assertTrue(issubclass(StoreShapeUnknown, Exception))

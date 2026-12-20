@@ -25,17 +25,24 @@ or via crucible:
         --tests tests.test_provision_automigrate --agent CR-SAN-036-C1-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import builtins
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock
+
+from sandesh import migrate
+from sandesh import sandesh_db as s
+from tests._migrate_helpers import rollback_until
 
 # ---------------------------------------------------------------------------
 # Path bootstrap — match the project's per-file runner pattern
@@ -43,11 +50,6 @@ import unittest.mock
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as s
-from sandesh import migrate
-from tests._migrate_helpers import rollback_until  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # DDL helpers — _yoyo_migration bookkeeping table schema (from test_consolidate_skip.py)
@@ -593,7 +595,7 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
         detector, this test must pass.
         """
         # Import the exception class — RED: AttributeError because it doesn't exist.
-        from sandesh.sandesh_db import MigrationRequired  # noqa: F401
+        from sandesh.sandesh_db import MigrationRequired
 
         # Create a fresh store.
         con = s.connect()
@@ -616,7 +618,7 @@ class AC7FreshStoreNoFalsePositiveTest(_TempDataHome):
 
     def test_ac7_second_connect_returns_working_connection(self):
         """Second connect() on a fresh store returns a usable connection."""
-        from sandesh.sandesh_db import MigrationRequired  # noqa: F401
+        from sandesh.sandesh_db import MigrationRequired
 
         # First connect — creates the DB.
         con = s.connect()

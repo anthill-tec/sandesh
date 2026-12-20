@@ -16,20 +16,26 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_inbox_filters --agent red-cr026-c1
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import inspect
 import os
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import inspect
+import shutil
 import tempfile
 import unittest
+
+from sandesh import sandesh_db as s
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
 
 
 # ---------------------------------------------------------------------------
@@ -313,9 +319,9 @@ class SenderExactMatchFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertNotIn(self.mid_p1_req, ids,
-                         f"mid_p1_req (T1_P1 sender, P1) must not appear with sender=ML_P2 filter")
+                         "mid_p1_req (T1_P1 sender, P1) must not appear with sender=ML_P2 filter")
         self.assertNotIn(self.mid_p3_fyi, ids,
-                         f"mid_p3_fyi (P3 sender) must not appear with sender=ML_P2 filter")
+                         "mid_p3_fyi (P3 sender) must not appear with sender=ML_P2 filter")
 
 
 class KindFilterTest(_TempDataHome):
@@ -352,9 +358,9 @@ class KindFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertNotIn(self.mid_p1_req, ids,
-                         f"mid_p1_req (kind=request) must not appear with kind='fyi' filter")
+                         "mid_p1_req (kind=request) must not appear with kind='fyi' filter")
         self.assertNotIn(self.mid_p2_req, ids,
-                         f"mid_p2_req (kind=request) must not appear with kind='fyi' filter")
+                         "mid_p2_req (kind=request) must not appear with kind='fyi' filter")
 
     def test_kind_set_excludes_null_kind_rows(self):
         """When kind is set, rows with NULL kind must be excluded.
@@ -404,11 +410,11 @@ class SinceUntilFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p2_req, ids,
-                      f"mid_p2_req (2026-06-03 12:00:00) must be >= since='2026-06-03 12:00:00'")
+                      "mid_p2_req (2026-06-03 12:00:00) must be >= since='2026-06-03 12:00:00'")
         self.assertIn(self.mid_p3_fyi, ids,
-                      f"mid_p3_fyi (2026-06-04) must be >= since='2026-06-03 12:00:00'")
+                      "mid_p3_fyi (2026-06-04) must be >= since='2026-06-03 12:00:00'")
         self.assertIn(self.mid_arch, ids,
-                      f"mid_arch (2026-06-05) must be >= since='2026-06-03 12:00:00'")
+                      "mid_arch (2026-06-05) must be >= since='2026-06-03 12:00:00'")
         # mid_p1_req and mid_p2_fyi are before the boundary.
         self.assertNotIn(self.mid_p1_req, ids,
                          "mid_p1_req (2026-06-01) must be < since='2026-06-03 12:00:00'")
@@ -425,7 +431,7 @@ class SinceUntilFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p2_req, ids,
-                      f"mid_p2_req (2026-06-03 12:00:00) must be included by since='2026-06-03'")
+                      "mid_p2_req (2026-06-03 12:00:00) must be included by since='2026-06-03'")
 
     def test_until_full_datetime_inclusive(self):
         """inbox(until='2026-06-02 10:00:00') must include mid_p2_fyi (exactly at bound).
@@ -438,9 +444,9 @@ class SinceUntilFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p1_req, ids,
-                      f"mid_p1_req (2026-06-01) must be <= until='2026-06-02 10:00:00'")
+                      "mid_p1_req (2026-06-01) must be <= until='2026-06-02 10:00:00'")
         self.assertIn(self.mid_p2_fyi, ids,
-                      f"mid_p2_fyi (2026-06-02 10:00:00) must be included at until boundary")
+                      "mid_p2_fyi (2026-06-02 10:00:00) must be included at until boundary")
         self.assertNotIn(self.mid_p2_req, ids,
                          "mid_p2_req (2026-06-03) must be > until='2026-06-02 10:00:00'")
 
@@ -563,10 +569,10 @@ class SubjectLikeFilterTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p3_fyi, ids,
-                      f"mid_p3_fyi subject 'P3 hello' must match subject_like='hello'")
+                      "mid_p3_fyi subject 'P3 hello' must match subject_like='hello'")
         # mid_tomb is from a tombstoned project — must be invisible even with subject match.
         self.assertNotIn(self.mid_tomb, ids,
-                         f"mid_tomb (tombstoned project) must not appear even with matching subject")
+                         "mid_tomb (tombstoned project) must not appear even with matching subject")
 
 
 # ---------------------------------------------------------------------------
@@ -593,11 +599,11 @@ class FilterCompositionTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p2_req, ids,
-                      f"mid_p2_req must satisfy sender_project=P2 + kind=request + unread")
+                      "mid_p2_req must satisfy sender_project=P2 + kind=request + unread")
         self.assertNotIn(self.mid_p2_fyi, ids,
-                         f"mid_p2_fyi (kind=fyi) must not appear with kind='request' filter")
+                         "mid_p2_fyi (kind=fyi) must not appear with kind='request' filter")
         self.assertNotIn(self.mid_p1_req, ids,
-                         f"mid_p1_req (P1 sender) must not appear with sender_project='P2' filter")
+                         "mid_p1_req (P1 sender) must not appear with sender_project='P2' filter")
         self.assertEqual(len(ids), 1,
                          f"intersection must return exactly 1 row; got {len(ids)}: {ids!r}")
 
@@ -635,9 +641,9 @@ class FilterCompositionTest(_TempDataHome):
         ids = [r["id"] for r in rows]
 
         self.assertIn(self.mid_p2_req, ids,
-                      f"mid_p2_req must satisfy sender_project=P2 + since=2026-06-03")
+                      "mid_p2_req must satisfy sender_project=P2 + since=2026-06-03")
         self.assertNotIn(self.mid_p2_fyi, ids,
-                         f"mid_p2_fyi (2026-06-02) must be excluded by since=2026-06-03")
+                         "mid_p2_fyi (2026-06-02) must be excluded by since=2026-06-03")
         self.assertEqual(len(ids), 1,
                          f"P2 rows since 2026-06-03 must be exactly 1; got {len(ids)}: {ids!r}")
 
@@ -708,7 +714,7 @@ class TombstoneArchiveInterplayTest(_TempDataHome):
                       f"got ids={ids!r}")
         # mid_tomb is not in the since window (it's from a tombstoned project anyway).
         self.assertNotIn(self.mid_tomb, ids,
-                         f"mid_tomb (tombstoned project) must not appear regardless of since filter")
+                         "mid_tomb (tombstoned project) must not appear regardless of since filter")
 
 
 # ---------------------------------------------------------------------------
@@ -783,16 +789,16 @@ class FilteredFetchMarksSubsetTest(_TempDataHome):
         remaining_ids = [it["id"] for it in remaining]
 
         self.assertIn(self.mid_p1_req, remaining_ids,
-                      f"mid_p1_req must still be unread after P2-filtered fetch")
+                      "mid_p1_req must still be unread after P2-filtered fetch")
         self.assertIn(self.mid_p3_fyi, remaining_ids,
-                      f"mid_p3_fyi must still be unread after P2-filtered fetch")
+                      "mid_p3_fyi must still be unread after P2-filtered fetch")
         self.assertIn(self.mid_arch, remaining_ids,
-                      f"mid_arch must still be unread after P2-filtered fetch")
+                      "mid_arch must still be unread after P2-filtered fetch")
         # P2 mail should now be read — not in unread_only=True results.
         self.assertNotIn(self.mid_p2_fyi, remaining_ids,
-                         f"mid_p2_fyi must be read (not in unfiltered fetch) after P2-filtered fetch")
+                         "mid_p2_fyi must be read (not in unfiltered fetch) after P2-filtered fetch")
         self.assertNotIn(self.mid_p2_req, remaining_ids,
-                         f"mid_p2_req must be read (not in unfiltered fetch) after P2-filtered fetch")
+                         "mid_p2_req must be read (not in unfiltered fetch) after P2-filtered fetch")
 
     def test_filtered_fetch_does_not_touch_tombstoned_mail(self):
         """fetch(sender_project='Ptomb') must return [] and not mark mid_tomb read.

@@ -80,7 +80,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     do_POST = do_GET = do_PUT = do_DELETE = do_PATCH = _handle
 
-    def log_message(self, format, *args):        # noqa: A002 — keep test output clean
+    def log_message(self, format, *args):
         pass
 
 

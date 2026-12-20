@@ -33,17 +33,23 @@ Run via crucible:
       --tests tests.test_cleanup_sweep --agent CR-SAN-030-A-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import asyncio
-import json
 import os
-import shutil
-import sqlite3
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
+import shutil
+import subprocess
 import tempfile
 import unittest
+
+from sandesh import mcp_server
+from sandesh import sandesh_db as sdb
 
 # ---------------------------------------------------------------------------
 # Repo root + path bootstrap (mirror sibling test style)
@@ -57,8 +63,6 @@ _INSTALL_SH_PATH = os.path.join(_REPO_ROOT, "install.sh")
 _TESTS_DIR = os.path.join(_REPO_ROOT, "tests")
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 
-from sandesh import sandesh_db as sdb
-from sandesh import mcp_server
 
 
 # ---------------------------------------------------------------------------

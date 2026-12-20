@@ -44,8 +44,15 @@ or via crucible:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import shutil
 import stat
 import subprocess
@@ -927,8 +934,6 @@ class StatusSubcommandTest(ReleaseScriptHarness):
 # CR-SAN-042 C1 — set-version subcommand (AC1, AC2, AC3, AC4 + help)
 # ---------------------------------------------------------------------------
 
-import json
-import os
 
 
 def _write_manifests(repo_root, version="0.0.1"):

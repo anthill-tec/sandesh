@@ -22,11 +22,16 @@ Run from repo root:
 """
 
 import os
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
 import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -883,7 +888,7 @@ class MigrateExtraInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline block with no 'sandesh init'.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertIn(
             "sandesh init",
@@ -1654,7 +1659,7 @@ class SurfaceChoiceInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline block; 'sandesh init' absent.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertIn(
             "sandesh init",
@@ -1670,7 +1675,7 @@ class SurfaceChoiceInstallTest(unittest.TestCase):
 
         RED: install.sh currently has the inline admin heredoc with this string.
         """
-        with open(INSTALL_SH, "r") as fh:
+        with open(INSTALL_SH) as fh:
             source = fh.read()
         self.assertNotIn(
             "assign_admin(con",

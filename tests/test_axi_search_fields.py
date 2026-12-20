@@ -38,25 +38,27 @@ Run (from the repo root):
   or   PYTHONPATH=. .venv/bin/python tests/test_axi_search_fields.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
+import shutil
 import tempfile
 import unittest
+
+from sandesh import _toon
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import _toon  # noqa: E402
-from sandesh import sandesh_db as sdb  # noqa: E402
-
-
-from tests._cli import run_cli  # noqa: E402
-
 
 # The full SEARCH_FIELDS set per §S1: "id", "from", "subject", "kind",
 # "created", "role", "snippet".

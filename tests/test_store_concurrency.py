@@ -18,8 +18,15 @@ a fresh store, to make an interleaving likely. A hung child is killed and fails 
 test; it never hangs the suite.
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap  # noqa: E401, E702, I001
-import tests._store_guard  # noqa: F401, I001 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import json
 import shutil
 import sqlite3
@@ -28,8 +35,8 @@ import tempfile
 import time
 import unittest
 
-from sandesh import sandesh_db as s  # noqa: E402
-from tests._store_guard import temp_root  # noqa: E402
+from sandesh import sandesh_db as s
+from tests._store_guard import temp_root
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")

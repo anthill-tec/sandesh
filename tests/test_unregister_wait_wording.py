@@ -28,17 +28,24 @@ Run:
       --agent CR-SAN-055-C4-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
 import re
 import shutil
 import tempfile
 import unittest
 
-from sandesh import sandesh_db as sdb
 from sandesh import mcp_server
-from tests._cli import run_cli  # noqa: E402
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
+from tests._clock import virtual_clock
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CLAUDE_MD = os.path.join(_REPO_ROOT, "CLAUDE.md")
@@ -101,13 +108,15 @@ class CliUnregisterTombstonedWordingTest(unittest.TestCase):
         # offline on its own — SANDESH_POLL_SECONDS=3 bounds the new wait to
         # 2*3=6s instead of the 20s default (CR-SAN-055 §S1 behaviour, already
         # implemented; this test is about the message TEXT once that wait
-        # has elapsed and the result is still 'tombstoned').
+        # has elapsed and the result is still 'tombstoned'). The wait runs on
+        # the store's virtual clock (tests/_clock.py), not six real seconds.
         sdb.notifier_acquire(self.con, TRACK1, os.getpid(), "tok-wording", "host")
 
-        rc, out, err = run_cli(
-            ["unregister", "--project", PROJ, "--address", TRACK1, "--as", MAINLINE],
-            env={"SANDESH_POLL_SECONDS": "3"},
-        )
+        with virtual_clock():
+            rc, out, err = run_cli(
+                ["unregister", "--project", PROJ, "--address", TRACK1, "--as", MAINLINE],
+                env={"SANDESH_POLL_SECONDS": "3"},
+            )
         self.assertEqual(rc, 3, f"tombstoned exit code stays 3; out={out!r} err={err!r}")
         lowered = out.lower()
         self.assertNotIn(

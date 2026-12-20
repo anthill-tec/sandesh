@@ -28,22 +28,28 @@ Run via the crucible (uses .venv interpreter):
       --tests tests.test_inbox_filters_cli --agent red-cr026-c2
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import io
 import os
-import shutil
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import io
+import shutil
 import tempfile
 import unittest
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+
+from sandesh import cli
+from sandesh import sandesh_db as s
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from sandesh import sandesh_db as s
-from sandesh import cli
 
 
 # ---------------------------------------------------------------------------
@@ -462,7 +468,7 @@ class ExistingFlagRegressionTest(_TempDataHome):
         ])
         self.assertEqual(rc_no_all, 0, f"inbox (no --all) should exit 0; got {rc_no_all!r}")
         self.assertNotIn("Gate review", out_no_all,
-                         f"Gate review must NOT appear in unread-only inbox after being read")
+                         "Gate review must NOT appear in unread-only inbox after being read")
 
         # inbox --all MUST include mid_p1 even though it's been read.
         rc_all, out_all, _ = self._run_cli([

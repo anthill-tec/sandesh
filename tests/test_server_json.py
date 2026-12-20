@@ -26,10 +26,16 @@ Run targeted:
   python-crucible.py test --tests tests.test_server_json --agent CR-SAN-011-C0-RED
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import unittest
 
 # ---------------------------------------------------------------------------
@@ -89,8 +95,6 @@ class ServerJsonExistsTest(unittest.TestCase):
 
     def test_server_json_is_valid_json(self):
         """AC1: server.json must be parseable as JSON (no syntax errors)."""
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            self.skipTest("server.json does not exist yet (see test_server_json_exists)")
         # Any json.JSONDecodeError here is an assertion failure, not a skip.
         data = _load_server_json()
         self.assertIsInstance(
@@ -101,8 +105,6 @@ class ServerJsonExistsTest(unittest.TestCase):
 
     def test_server_json_schema_field(self):
         """AC1: $schema must pin the 2025-12-11 registry schema URL."""
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            self.skipTest("server.json does not exist yet")
         data = _load_server_json()
         self.assertEqual(
             data.get("$schema"),
@@ -113,8 +115,6 @@ class ServerJsonExistsTest(unittest.TestCase):
 
     def test_server_json_name_field(self):
         """AC1: name must be 'io.github.anthill-tec/sandesh'."""
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            self.skipTest("server.json does not exist yet")
         data = _load_server_json()
         self.assertEqual(
             data.get("name"),
@@ -133,8 +133,6 @@ class ServerJsonPackagesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            raise unittest.SkipTest("server.json does not exist yet — skipping packages assertions")
         data = _load_server_json()
         cls.packages = data.get("packages", [])
         cls.pkg0 = cls.packages[0] if cls.packages else {}
@@ -233,8 +231,6 @@ class ServerJsonDescriptionTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            raise unittest.SkipTest("server.json does not exist yet — skipping description assertions")
         data = _load_server_json()
         cls.description = data.get("description", "")
 
@@ -361,10 +357,6 @@ class ServerJsonSchemaValidationTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(_SERVER_JSON_PATH):
-            raise unittest.SkipTest(
-                "server.json does not exist yet — skipping schema-validation assertions"
-            )
         cls.data = _load_server_json()
 
     def test_required_top_level_keys_present(self):

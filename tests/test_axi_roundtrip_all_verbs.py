@@ -44,24 +44,28 @@ Run (from the repo root):
   or   PYTHONPATH=. .venv/bin/python tests/test_axi_roundtrip_all_verbs.py
 """
 
-import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
-import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
-import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root — CR-SAN-049 guard bootstrap
+
+# isort: off
+import tests._store_guard  # noqa: F401 — real-store guard (CR-SAN-049): must be the first non-bootstrap import
+# isort: on
+
+import json
 import re
 import shutil
-import sys
 import tempfile
 import unittest
+
+from sandesh import _toon, cli
+from sandesh import sandesh_db as sdb
+from tests._cli import run_cli
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-
-from sandesh import sandesh_db as sdb
-from sandesh import cli
-from sandesh import _toon
-from tests._cli import run_cli  # noqa: E402
 
 _TS_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
 
