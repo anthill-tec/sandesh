@@ -60,7 +60,10 @@ they stand after CR-SAN-061, CR-SAN-056, CR-SAN-057, CR-SAN-058 and CR-SAN-060, 
 - [ ] **AC1** — no test in either suite reaches a host other than `localhost`, except
   `tests/test_install.py`'s named `pip install` tests, which skip with a reason when offline;
   every skip names its reason; a full run, with `PYTHONWARNINGS=default`, prints no
-  `ResourceWarning` from a test.
+  `ResourceWarning` for an object a test (or a test helper) opened. Leaks whose opener is
+  production code are listed for a follow-up, not fixed here (Non-goals): found at cycle 293,
+  `migrate._backend()`'s connection, unclosed by `status()` / `rollback()`, and `notify.watch()`'s
+  connection.
 - [ ] **AC2** — one shared `run_cli` helper replaces the per-file copies, with every existing
   assertion kept; no test is weakened.
 - [ ] **AC3** — the analyzer findings on the test suites are fixed, or each is recorded in the
