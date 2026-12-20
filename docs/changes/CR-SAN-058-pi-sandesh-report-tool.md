@@ -8,7 +8,7 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2;
 [AGENTS.md](../../AGENTS.md) "The Pi extension"
 
-**Status:** Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
 for every tool, with the test edits that needs); findings P1–P6 folded in. Re-scored 2 → 3. Spec approved by the owner,
 2026-12-20.
 
