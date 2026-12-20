@@ -1,19 +1,16 @@
 /**
- * CR-SAN-054 C7 — RED: CLI version gate raised to MIN_CLI_VERSION [0,4,2] (AC11).
+ * CLI version gate at MIN_CLI_VERSION [0,5,0] (CR-SAN-058 §S2/AC3; the suite
+ * began as CR-SAN-054 AC11, when the minimum rose to [0,4,2]).
  *
- * The Pi extension now passes flags 0.4.1 does not know — so the
- * session_start version probe must reject anything below 0.4.2 (not 0.4.0)
- * and name "0.4.2" in the too-old notice.
+ * 0.5.0 is the first CLI with `report`, so the session_start version probe
+ * must reject anything below 0.5.0 — `sandesh 0.4.3`, the newest release
+ * below, included — and name "0.5.0" in the too-old notice. The exact
+ * minimum and any version above (e.g. 0.5.1) arm.
  *
  * Harness mirrors `version_gate.test.ts`'s exec-sequence harness (makeFakePi
  * / makeFakeCtx / fireSessionStart), just with different probe stdout
- * fixtures. `MIN_CLI_VERSION` is not exported from `src/index.ts` today, so
+ * fixtures. `MIN_CLI_VERSION` is not exported from `src/index.ts`, so
  * the minimum is asserted via the notice text only, per spec.
- *
- * RED reason: today's gate constant is `[0, 4, 0]` and the notice names
- * "0.4.0" — so "sandesh 0.4.1" (below the NEW 0.4.2 minimum, above the OLD
- * 0.4.0 minimum) wrongly arms the wake loop today instead of taking the
- * too-old path.
  */
 
 import { test, expect, describe, mock, beforeEach, afterEach } from "bun:test";
@@ -155,11 +152,11 @@ afterEach(() => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// AC11 — version gate raised to 0.4.2 (CR-SAN-054 §S6)
+// AC11 — version gate at 0.5.0 (CR-SAN-058 §S2/AC3; raised from 0.4.2)
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe("AC11 — version gate: MIN_CLI_VERSION is [0,4,2]", () => {
-  test("probe stdout 'sandesh 0.3.6' (below the NEW 0.4.2 minimum) → too-old notice naming '0.4.2'", async () => {
+describe("AC11 — version gate: MIN_CLI_VERSION is [0,5,0]", () => {
+  test("probe stdout 'sandesh 0.3.6' (below the 0.5.0 minimum) → too-old notice naming '0.5.0'", async () => {
     process.env.SANDESH_ADDRESS = "Mainline - Demo";
     process.env.SANDESH_PROJECT = "Demo";
 
@@ -173,13 +170,13 @@ describe("AC11 — version gate: MIN_CLI_VERSION is [0,4,2]", () => {
     await fireSessionStart(handler, fakeCtx);
 
     expect(notifyCalls.length).toBe(1);
-    expect(notifyCalls[0].msg).toContain("0.4.2");
+    expect(notifyCalls[0].msg).toContain("0.5.0");
     expect(["warning", "error"]).toContain(notifyCalls[0].type ?? "");
     // Too old: the wake loop must not have armed (no `notify` exec call).
     expect(countNotifyExecCalls(execMock)).toBe(0);
   });
 
-  test("probe stdout 'sandesh 0.4.1' (below the NEW 0.4.2 minimum, CR-SAN-054 AC11) → too-old path, notice names '0.4.2'", async () => {
+  test("probe stdout 'sandesh 0.4.1' (below the 0.5.0 minimum) → too-old path, notice names '0.5.0'", async () => {
     process.env.SANDESH_ADDRESS = "Track 1 - Demo";
     process.env.SANDESH_PROJECT = "Demo";
 
@@ -193,18 +190,39 @@ describe("AC11 — version gate: MIN_CLI_VERSION is [0,4,2]", () => {
     await fireSessionStart(handler, fakeCtx);
 
     expect(notifyCalls.length).toBe(1);
-    expect(notifyCalls[0].msg).toContain("0.4.2");
+    expect(notifyCalls[0].msg).toContain("0.5.0");
     expect(["warning", "error"]).toContain(notifyCalls[0].type ?? "");
     expect(countNotifyExecCalls(execMock)).toBe(0);
   });
 
-  test("probe stdout 'sandesh 0.4.2' (exact new minimum) → armed, no too-old notice", async () => {
+  test("probe stdout 'sandesh 0.4.3' (newest release below the 0.5.0 minimum, CR-SAN-058 AC3) → too-old path, notice names '0.5.0'", async () => {
+    process.env.SANDESH_ADDRESS = "Track 1 - Demo";
+    process.env.SANDESH_PROJECT = "Demo";
+    process.env.SANDESH_AUTOSTART = "1"; // would arm if the gate passed
+
+    const { fakePi, execMock, getSessionStartHandler } = makeFakePi({
+      execSequence: [ok("sandesh 0.4.3"), exit(5)],
+    });
+    registerExtension(fakePi);
+
+    const handler = getSessionStartHandler()!;
+    const { fakeCtx, notifyCalls } = makeFakeCtx();
+    await fireSessionStart(handler, fakeCtx);
+
+    expect(notifyCalls.length).toBe(1);
+    expect(notifyCalls[0].msg).toContain("too old");
+    expect(notifyCalls[0].msg).toContain("0.5.0");
+    expect(["warning", "error"]).toContain(notifyCalls[0].type ?? "");
+    expect(countNotifyExecCalls(execMock)).toBe(0);
+  });
+
+  test("probe stdout 'sandesh 0.5.0' (exact minimum, CR-SAN-058 AC3) → armed, no too-old notice", async () => {
     process.env.SANDESH_ADDRESS = "Mainline - Demo";
     process.env.SANDESH_PROJECT = "Demo";
     process.env.SANDESH_AUTOSTART = "1"; // CR-SAN-048 §S5: arming is opt-in
 
     const { fakePi, execMock, getSessionStartHandler } = makeFakePi({
-      execSequence: [ok("sandesh 0.4.2"), exit(3)],
+      execSequence: [ok("sandesh 0.5.0"), exit(3)],
     });
     registerExtension(fakePi);
 
@@ -217,13 +235,13 @@ describe("AC11 — version gate: MIN_CLI_VERSION is [0,4,2]", () => {
     expect(countNotifyExecCalls(execMock)).toBeGreaterThanOrEqual(1);
   });
 
-  test("probe stdout 'sandesh 0.4.3' (above the new minimum) → armed, no too-old notice", async () => {
+  test("probe stdout 'sandesh 0.5.1' (above the 0.5.0 minimum) → armed, no too-old notice", async () => {
     process.env.SANDESH_ADDRESS = "Track 1 - Demo";
     process.env.SANDESH_PROJECT = "Demo";
     process.env.SANDESH_AUTOSTART = "1"; // CR-SAN-048 §S5: arming is opt-in
 
     const { fakePi, execMock, getSessionStartHandler } = makeFakePi({
-      execSequence: [ok("sandesh 0.4.3"), exit(5)],
+      execSequence: [ok("sandesh 0.5.1"), exit(5)],
     });
     registerExtension(fakePi);
 

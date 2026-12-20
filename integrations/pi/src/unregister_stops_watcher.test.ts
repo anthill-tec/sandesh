@@ -76,7 +76,7 @@ function makeFakeExec(order: string[]) {
 
   const exec = async (_cmd: string, args: string[], opts?: { signal?: AbortSignal }): Promise<ExecResult> => {
     if (args.includes("--version")) {
-      return { stdout: "sandesh 0.4.2", stderr: "", code: 0, killed: false };
+      return { stdout: "sandesh 0.5.0", stderr: "", code: 0, killed: false };
     }
     if (args.includes("init")) {
       return { stdout: "", stderr: "", code: 0, killed: false };
