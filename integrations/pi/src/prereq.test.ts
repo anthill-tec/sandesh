@@ -110,9 +110,9 @@ const fakeSessionStartEvent: SessionStartEvent = {
 // AC7d — verbs always registered regardless of probe outcome (must pass count check)
 // ---------------------------------------------------------------------------
 
-describe("AC7d — 16 tools registered regardless of probe outcome", () => {
-  // CR-SAN-048 AC1: 12 verbs + sandesh_status + 3 notify tools = 16.
-  test("all 16 tools registered when sandesh is present (code 0)", () => {
+describe("AC7d — 17 tools registered regardless of probe outcome", () => {
+  // CR-SAN-058 AC5: 12 verbs + sandesh_status + 3 notify tools + sandesh_report = 17.
+  test("all 17 tools registered when sandesh is present (code 0)", () => {
     const { fakePi, capturedTools } = makeFakePi({
       stdout: "sandesh 1.0.0",
       stderr: "",
@@ -120,10 +120,10 @@ describe("AC7d — 16 tools registered regardless of probe outcome", () => {
       killed: false,
     });
     registerExtension(fakePi);
-    expect(capturedTools.size).toBe(16);
+    expect(capturedTools.size).toBe(17);
   });
 
-  test("all 16 tools registered when sandesh is missing (non-zero code)", () => {
+  test("all 17 tools registered when sandesh is missing (non-zero code)", () => {
     const { fakePi, capturedTools } = makeFakePi({
       stdout: "",
       stderr: "sandesh: command not found",
@@ -131,16 +131,16 @@ describe("AC7d — 16 tools registered regardless of probe outcome", () => {
       killed: false,
     });
     registerExtension(fakePi);
-    expect(capturedTools.size).toBe(16);
+    expect(capturedTools.size).toBe(17);
   });
 
-  test("all 16 tools registered when probe rejects (exec throws)", () => {
+  test("all 17 tools registered when probe rejects (exec throws)", () => {
     const { fakePi, capturedTools } = makeFakePi("reject");
     registerExtension(fakePi);
-    expect(capturedTools.size).toBe(16);
+    expect(capturedTools.size).toBe(17);
   });
 
-  test("registered tool names include all 9 expected names", () => {
+  test("registered tool names include all 10 expected names", () => {
     const { fakePi, capturedTools } = makeFakePi({
       stdout: "sandesh 1.0.0",
       stderr: "",
@@ -158,6 +158,7 @@ describe("AC7d — 16 tools registered regardless of probe outcome", () => {
       "sandesh_inbox",
       "sandesh_fetch",
       "sandesh_thread",
+      "sandesh_report", // CR-SAN-058
     ];
     for (const name of expectedNames) {
       expect(capturedTools.has(name)).toBe(true);

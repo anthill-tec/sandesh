@@ -22,7 +22,7 @@ import * as path from "path";
 const README_PATH = path.join(__dirname, "..", "README.md");
 const USER_GUIDE_PATH = path.join(__dirname, "..", "..", "..", "docs", "USER_GUIDE.md");
 
-/** The extension's 16 registered tool names (index.ts `name: "sandesh_..."`). */
+/** The extension's 17 registered tool names (index.ts `name: "sandesh_..."`). */
 const TOOL_NAMES = [
   "sandesh_setup",
   "sandesh_register",
@@ -40,6 +40,7 @@ const TOOL_NAMES = [
   "sandesh_notify_start",
   "sandesh_notify_status",
   "sandesh_notify_stop",
+  "sandesh_report", // CR-SAN-058
 ];
 
 /** Slice out the "## For Pi extension users" section (up to the next level-2 heading). */
@@ -57,7 +58,7 @@ function extractPiSection(markdown: string): string {
 describe("integrations/pi/README.md — tool table (CR-SAN-048 §S6)", () => {
   const readme = fs.readFileSync(README_PATH, "utf-8");
 
-  test("mentions all 16 registered tool names", () => {
+  test("mentions all 17 registered tool names", () => {
     const missing = TOOL_NAMES.filter((name) => !readme.includes(name));
     expect(missing).toEqual([]);
   });

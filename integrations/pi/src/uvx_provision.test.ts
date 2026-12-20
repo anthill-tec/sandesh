@@ -832,13 +832,13 @@ describe("AC3 — version gate preserved: out-of-date CLI still fires warning", 
 // AC4 — no init/admin/migrate tool registered
 // ══════════════════════════════════════════════════════════════════════════════
 
-describe("AC4 — no new provisioning tools (tool count 16 per CR-SAN-048, no init/check/admin/migrate)", () => {
-  test("AC4a — registerTool is called exactly 16 times", () => {
+describe("AC4 — no new provisioning tools (tool count 17 per CR-SAN-058, no init/check/admin/migrate)", () => {
+  test("AC4a — registerTool is called exactly 17 times", () => {
     const { fakePi, capturedTools } = makeFakePi({
       execSequence: [ok("sandesh 0.4.2")],
     });
     registerExtension(fakePi);
-    expect(capturedTools.size).toBe(16); // CR-SAN-048 AC1: 12 verbs + sandesh_status + 3 notify
+    expect(capturedTools.size).toBe(17); // CR-SAN-058 AC5: 12 verbs + sandesh_status + 3 notify + sandesh_report
   });
 
   test("AC4b — no registered tool name contains 'init'", () => {
@@ -881,7 +881,7 @@ describe("AC4 — no new provisioning tools (tool count 16 per CR-SAN-048, no in
     }
   });
 
-  test("AC4f — the 16 exact tool names (CR-SAN-048) contain no provisioning tool", () => {
+  test("AC4f — the 17 exact tool names (CR-SAN-058) contain no provisioning tool", () => {
     const { fakePi, capturedTools } = makeFakePi({
       execSequence: [ok("sandesh 0.4.2")],
     });
@@ -897,6 +897,7 @@ describe("AC4 — no new provisioning tools (tool count 16 per CR-SAN-048, no in
       "sandesh_notify_stop", // CR-SAN-048
       "sandesh_register",
       "sandesh_reply",
+      "sandesh_report", // CR-SAN-058
       "sandesh_search",
       "sandesh_send",
       "sandesh_setup",

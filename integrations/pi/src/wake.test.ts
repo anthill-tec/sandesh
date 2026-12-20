@@ -237,14 +237,15 @@ function restoreEnv(): void {
 // ============================================================================
 
 describe("A — sandesh_notify_start/status/stop tools + /sandesh-watcher command", () => {
-  test("registerExtension registers 16 tools total (12 verbs + sandesh_status + 3 notify tools)", () => {
+  test("registerExtension registers 17 tools total (12 verbs + sandesh_status + 3 notify tools + sandesh_report)", () => {
     const { fakePi, capturedTools } = makeFakePi();
     registerExtension(fakePi);
-    expect(capturedTools.size).toBe(16);
+    expect(capturedTools.size).toBe(17);
     expect(capturedTools.has("sandesh_notify_start")).toBe(true);
     expect(capturedTools.has("sandesh_notify_status")).toBe(true);
     expect(capturedTools.has("sandesh_notify_stop")).toBe(true);
     expect(capturedTools.has("sandesh_status")).toBe(true);
+    expect(capturedTools.has("sandesh_report")).toBe(true); // CR-SAN-058
   });
 
   test("sandesh_notify_start spawns notify with the exact argv and returns an ok envelope with already:false", async () => {

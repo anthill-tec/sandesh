@@ -45,13 +45,13 @@ function makeFakePi() {
 // ---------------------------------------------------------------------------
 
 describe("registerExtension — registration surface (AC1/AC2)", () => {
-  test("calls registerTool exactly 16 times", () => {
+  test("calls registerTool exactly 17 times", () => {
     const { fakePi, registerTool } = makeFakePi();
     registerExtension(fakePi);
-    expect(registerTool.mock.calls.length).toBe(16); // CR-SAN-048 AC1: 12 verbs + sandesh_status + 3 notify
+    expect(registerTool.mock.calls.length).toBe(17); // CR-SAN-058 AC5: 12 verbs + sandesh_status + 3 notify + sandesh_report
   });
 
-  test("registers exactly the 16 specified tool names", () => {
+  test("registers exactly the 17 specified tool names", () => {
     const { fakePi, capturedTools } = makeFakePi();
     registerExtension(fakePi);
     const names = capturedTools.map((t) => t.name).sort();
@@ -65,6 +65,7 @@ describe("registerExtension — registration surface (AC1/AC2)", () => {
       "sandesh_notify_stop", // CR-SAN-048
       "sandesh_register",
       "sandesh_reply",
+      "sandesh_report", // CR-SAN-058
       "sandesh_search",
       "sandesh_send",
       "sandesh_setup",
@@ -220,7 +221,7 @@ describe("registerExtension — promptSnippet + promptGuidelines (AC4)", () => {
   test("every tool has a non-empty promptSnippet string", () => {
     const { fakePi, capturedTools } = makeFakePi();
     registerExtension(fakePi);
-    expect(capturedTools.length).toBe(16); // CR-SAN-048 AC1
+    expect(capturedTools.length).toBe(17); // CR-SAN-058 AC5
     for (const tool of capturedTools) {
       expect(
         typeof tool.promptSnippet,
