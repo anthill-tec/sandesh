@@ -149,6 +149,17 @@ case "${1:-}" in
     ;;
 esac
 
+# --- Python floor -------------------------------------------------------------
+# Sandesh requires Python 3.14+. Check the python3 that will build the venv BEFORE
+# anything is created, so an older interpreter stops here with a clear message
+# instead of pip's resolution error. (--uninstall exits above and needs no check.)
+if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 14) else 1)'; then
+  FOUND_PY="$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || echo unknown)"
+  echo "install.sh: Sandesh requires Python 3.14 or newer; found python3 $FOUND_PY." >&2
+  echo "            install Python 3.14 (e.g. 'uv python install 3.14') and re-run." >&2
+  exit 1
+fi
+
 # Resolve the extras now that --surface (if any) has been parsed.
 EXTRAS="$(resolve_extras)"
 
