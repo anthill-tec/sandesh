@@ -151,9 +151,10 @@ const MISSING_CLI_NOTICE =
   "`pipx install sandesh-relay` (or run the repo's install.sh), then ensure it is on your PATH.";
 
 /**
- * Minimum `sandesh` CLI version this extension requires (CR-SAN-032 §S3 / AC3).
+ * Minimum `sandesh` CLI version this extension requires (CR-SAN-032 §S3 / AC3;
+ * raised to 0.5.0 by CR-SAN-058 §S2 / AC3).
  */
-const MIN_CLI_VERSION: readonly [number, number, number] = [0, 4, 2];
+const MIN_CLI_VERSION: readonly [number, number, number] = [0, 5, 0];
 
 /**
  * Outdated-CLI notice (CR-SAN-032 §S3 / AC3). Surfaced once when the probe's
