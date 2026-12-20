@@ -136,7 +136,7 @@ pip install --user 'sandesh-relay[migrate]'  # pip  — no [mcp], venv/--user on
 sandesh init
 ```
 
-> sandesh-pi 0.5.0 requires CLI ≥ 0.5.0 (older CLIs get a warning and no wake watcher); upgrade
+> sandesh-pi requires CLI ≥ 0.5.0 (older CLIs get a warning and no wake watcher); upgrade
 > both together (see **Upgrade matrix**). See
 > [`integrations/pi/README.md`](../integrations/pi/README.md) for installing the extension itself.
 
