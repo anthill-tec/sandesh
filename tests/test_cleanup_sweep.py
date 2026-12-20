@@ -63,6 +63,12 @@ _INSTALL_SH_PATH = os.path.join(_REPO_ROOT, "install.sh")
 _TESTS_DIR = os.path.join(_REPO_ROOT, "tests")
 _VENV_PYTHON = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
 
+# The AC6 re-run of tests/test_install.py: that suite makes several networked
+# `pip install`s, each bounded by its own literal 300 s timeout. Locally the
+# whole suite takes ~80 s; on a CI runner the installs run slower (a 180 s bound
+# expired there). 900 s covers three worst-case installs and still bounds a hang.
+_INSTALL_SUITE_TIMEOUT_S = 900
+
 
 
 # ---------------------------------------------------------------------------
@@ -738,8 +744,9 @@ class Ac6WarningCleanInstallSuiteTest(unittest.TestCase):
     RED: currently 3+ ResourceWarning occurrences from unclosed TextIOWrapper
     handles (subprocess pipes) in test_install.py.
 
-    NOTE: this test runs the full install suite (~45 s). It is a single test method
-    with a generous timeout; that is accepted per the spec.
+    NOTE: this test runs the full install suite (~80 s locally, slower on a CI
+    runner: it makes networked pip installs). It is a single test method bounded
+    by _INSTALL_SUITE_TIMEOUT_S; that is accepted per the spec.
     """
 
     def test_ac6_install_suite_has_zero_resource_warnings(self):
@@ -751,13 +758,24 @@ class Ac6WarningCleanInstallSuiteTest(unittest.TestCase):
         RED: current test_install.py has unclosed TextIOWrapper handles that trigger
         ResourceWarning at GC time; the suite output currently contains 3+ occurrences.
         """
-        result = subprocess.run(
-            [_VENV_PYTHON, os.path.join(_TESTS_DIR, "test_install.py")],
-            capture_output=True,
-            cwd=_REPO_ROOT,
-            env={**os.environ, "PYTHONPATH": _REPO_ROOT},
-            timeout=180,
-        )
+        try:
+            result = subprocess.run(
+                [_VENV_PYTHON, os.path.join(_TESTS_DIR, "test_install.py")],
+                capture_output=True,
+                cwd=_REPO_ROOT,
+                env={**os.environ, "PYTHONPATH": _REPO_ROOT},
+                timeout=_INSTALL_SUITE_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired as exc:
+            partial = ((exc.stdout or b"") + (exc.stderr or b"")).decode(
+                "utf-8", errors="replace"
+            )
+            self.fail(
+                f"test_install.py did not finish within "
+                f"{_INSTALL_SUITE_TIMEOUT_S} s.\n"
+                f"Output so far (last 30 lines):\n"
+                + "\n".join(partial.splitlines()[-30:])
+            )
         combined = (result.stdout + result.stderr).decode("utf-8", errors="replace")
 
         # Count ResourceWarning occurrences.
