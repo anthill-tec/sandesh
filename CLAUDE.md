@@ -59,10 +59,16 @@ but nothing is Claude-specific anymore — it's a general agent-messaging primit
   (Wave 8, CR-SAN-031/032 — wake `deliverAs: followUp` hardening, Pi 9→12-tool parity,
   ≥0.2.0 CLI session gate). Design contracts: `docs/research/PRD-global-store.md`,
   `PRD-inbox-search.md`, `PRD-pi-extension.md` §8 (all AGREED).
-- **Next:** registry publishes (PyPI trusted-publisher registration is a maintainer
-  action — RELEASING.md), and adoption by the originating orchestration workflow —
-  a separate, deliberate step (seed an addressbook, sessions run `notify`, migrate
-  off the old file-note relay).
+- **0.3.x–0.4.x:** published to PyPI (`sandesh-relay`), npm (`@anthill-tec/sandesh-pi`)
+  and the MCP Registry; the AXI/TOON machine surface (`--format toon|json`); the Pi wake
+  made tool-started (0.4.0); adopted by Model B and Crucible.
+- **0.5.0 (wave 20):** reporting to Crucible (CR-SAN-056/057: `project.report_board`, the
+  `store` identity, best-effort record POST after each send), `sandesh_report` in Pi with a
+  CLI 0.5.0 minimum (CR-SAN-058), `sandesh-axi` (CR-SAN-060), the first-use store fix
+  (CR-SAN-061), closed connection leaks (CR-SAN-063), test hygiene (CR-SAN-059), and one
+  `release.yml` whose tests gate every publish. Design: `docs/research/DN-crucible-reporting.md`.
+- **Next:** the candidates on the Crucible board and in the orchestrator's notes (AXI
+  principle 7 for `sandesh-axi`; npm trusted publishing).
 
 ---
 
