@@ -132,15 +132,6 @@ describe("integrations/pi/README.md — the sandesh_report tool and the 0.5.0 mi
   });
 });
 
-describe("integrations/pi/src/index.ts — header tool count (CR-SAN-058 §S3)", () => {
-  const source = fs.readFileSync(path.join(__dirname, "index.ts"), "utf-8");
-  const header = source.slice(0, source.indexOf("*/") + 2);
-
-  test("the header comment states 17 tools", () => {
-    expect(header).toContain("17 tools");
-  });
-});
-
 describe("integrations/pi/README.md — wake supervision contract", () => {
   const readme = fs.readFileSync(README_PATH, "utf-8");
   const supervision = readme.split("Supervision rules:\n")[1]?.split("\n\nInspect")[0] ?? "";

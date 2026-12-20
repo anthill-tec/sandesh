@@ -76,9 +76,14 @@ function resolveSmokeBinary(): string {
   return "sandesh";
 }
 
+// Probes run at module load, before any beforeAll, so they get their own
+// temp $XDG_DATA_HOME, created here and removed in the top-level afterAll.
+const probeTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sandesh-smoke-probe-"));
+const probeEnv = { ...process.env, XDG_DATA_HOME: probeTmpDir };
+
 function probeAvailable(bin: string): boolean {
   try {
-    const r = spawnSync(bin, ["--version"], { encoding: "utf-8" });
+    const r = spawnSync(bin, ["--version"], { encoding: "utf-8", env: probeEnv });
     return r.status === 0;
   } catch {
     return false;
@@ -87,7 +92,7 @@ function probeAvailable(bin: string): boolean {
 
 function probeHasFormat(bin: string): boolean {
   try {
-    const r = spawnSync(bin, ["--help"], { encoding: "utf-8" });
+    const r = spawnSync(bin, ["--help"], { encoding: "utf-8", env: probeEnv });
     return (r.stdout ?? "").includes("--format");
   } catch {
     return false;
@@ -114,7 +119,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  for (const d of [tmpDir, bindTmpDir, wakeTmpDir]) {
+  for (const d of [tmpDir, bindTmpDir, wakeTmpDir, probeTmpDir]) {
     if (d) fs.rmSync(d, { recursive: true, force: true });
   }
 });
@@ -273,7 +278,7 @@ function getTool(tools: Map<string, CapturedTool>, name: string): CapturedTool {
 
 describe.skipIf(!sandeshAvailable)("sandesh --version smoke (AC5)", () => {
   test("sandesh --version exits 0 and prints a parseable version string", () => {
-    const r = spawnSync(SMOKE_BIN, ["--version"], { encoding: "utf-8" });
+    const r = spawnSync(SMOKE_BIN, ["--version"], { encoding: "utf-8", env: probeEnv });
     expect(r.status).toBe(0);
     const output = (r.stdout ?? "").trim();
     expect(output).toMatch(/^sandesh \S+/);
@@ -551,7 +556,7 @@ describe.skipIf(!sandeshAvailable || !sandeshHasFormat)(
 
 function probeHasReport(bin: string): boolean {
   try {
-    const r = spawnSync(bin, ["report", "--help"], { encoding: "utf-8" });
+    const r = spawnSync(bin, ["report", "--help"], { encoding: "utf-8", env: probeEnv });
     return r.status === 0;
   } catch {
     return false;
