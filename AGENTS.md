@@ -44,9 +44,9 @@ The owner's rulings for any agent working here. They bind as written.
   follows from the approved change and keeps that test's intent (a moved count, version, newest
   migration or table set; a fixture made truly what it claims); a wording fix to an AC that keeps
   its intent; a FIX cycle for a defect in the CR's own tests or code, including a coverage gap.
-  It asks the owner only for: a design fork the spec does not settle, an edit that would weaken
-  or drop what a test asserts, a change of scope or points, which VERIFY findings to fix, the
-  merge sign-off, and pushes outside the close-out.
+  It also fixes the VERIFY and pre-review findings that serve the spec's goals, and settles any
+  revision that keeps to them. It escalates only a revision that would go against the feature's
+  designed goals. The merge sign-off stays the owner's.
 
 **Agents.**
 
