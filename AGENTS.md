@@ -258,24 +258,24 @@ uv tool upgrade sandesh-relay                  # update after each release
 # LEGACY from-source path (venv + migrate/consolidate/reindex + admin assign):
 # SANDESH_ADMIN=<name> ./install.sh
 
-# use (installed launcher; ~/.local/bin must be on PATH, else call by full path)
-sandesh setup --project Demo
-sandesh --project Demo register --address "Mainline - Demo" --kind mainline
-sandesh --project Demo send --from "Track 1 - Demo" --to "Mainline - Demo" --subject "ping"
-sandesh --project Demo notify --to "Mainline - Demo"     # blocks; run in background
-sandesh --project Demo fetch  --to "Mainline - Demo"
-sandesh-axi --project Demo fetch --to "Mainline - Demo"  # agent entry: same CLI, TOON by default
+# use (installed launchers; ~/.local/bin must be on PATH). Agents run sandesh-axi (TOON);
+# `sandesh` takes the same verbs and flags for human text.
+sandesh-axi setup --project Demo
+sandesh-axi --project Demo register --address "Mainline - Demo" --kind mainline
+sandesh-axi --project Demo send --from "Track 1 - Demo" --to "Mainline - Demo" --subject "ping"
+sandesh-axi --project Demo notify --to "Mainline - Demo"     # blocks; run in background
+sandesh-axi --project Demo fetch  --to "Mainline - Demo"
 
 # project lifecycle (CR-SAN-024) — two-tier authz, all three accept --dry-run
-sandesh archive   --project Demo --by "Mainline - Demo"   # read-only, reversible (own Mainline)
-sandesh unarchive --project Demo --by "Mainline - Demo"   # back to active (own Mainline)
-sandesh tombstone --project Demo --by <admin> --yes       # PERMANENT; archived-only;
-                                                          # ONLY the install-assigned super-admin;
-                                                          # interactive confirm unless --yes
-sandesh tombstone --project Demo --by <admin> --dry-run   # purge counts, writes nothing
-sandesh report --project Demo --by "Mainline - Demo" --board http://localhost:3849  # own Mainline
-sandesh report --project Demo --by "Mainline - Demo" --off  # reporting off (the default)
-sandesh report --project Demo                             # read back (anyone)
+sandesh-axi archive   --project Demo --by "Mainline - Demo"   # read-only, reversible (own Mainline)
+sandesh-axi unarchive --project Demo --by "Mainline - Demo"   # back to active (own Mainline)
+sandesh-axi tombstone --project Demo --by <admin> --yes       # PERMANENT; archived-only;
+                                                              # ONLY the install-assigned super-admin;
+                                                              # sandesh-axi never prompts: --yes required
+sandesh-axi tombstone --project Demo --by <admin> --dry-run   # purge counts, writes nothing
+sandesh-axi report --project Demo --by "Mainline - Demo" --board http://localhost:3849  # own Mainline
+sandesh-axi report --project Demo --by "Mainline - Demo" --off  # reporting off (the default)
+sandesh-axi report --project Demo                             # read back (anyone)
 ```
 Env: `$SANDESH_PROJECT`, `$SANDESH_ADDRESS` (caller's own address),
 `$SANDESH_POLL_SECONDS`. `notify` exit codes: `0` mail / `2` timeout / `3` tombstoned /
@@ -283,8 +283,9 @@ Env: `$SANDESH_PROJECT`, `$SANDESH_ADDRESS` (caller's own address),
 
 ### Model-B usage pattern (how an orchestrator uses it)
 Each session, at start: ensure its address is registered, then launch
-`sandesh --project <P> notify --to "<self>"` **via the host's run_in_background tool**.
-On wake (exit 0) → `sandesh fetch --to "<self>"` → act → relaunch `notify`. Send with
+`sandesh-axi --project <P> notify --to "<self>"` **via the host's run_in_background tool**
+(a Pi session uses sandesh-pi's `sandesh_notify_start` instead).
+On wake (exit 0) → `sandesh-axi fetch --to "<self>"` → act → relaunch `notify`. Send with
 `send`/`reply`. On exit-3 (tombstoned) do **not** relaunch.
 
 ---
