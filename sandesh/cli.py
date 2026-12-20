@@ -58,12 +58,20 @@ def _ctx(args):
     return project, store, _con()
 
 
+# The command that is running (`sandesh` or `sandesh-axi`): every CLI-built
+# hint names it (CR-SAN-060 §S2). Set by main() for the call, then restored.
+_PROG = "sandesh"
+
+
 class _UnknownProject(ValueError):
     """An unenrolled --project on a read verb (CR-SAN-054 §S5): machine mode
     emits `ok:false` with `help[]` naming `projects`; human mode the house
     `[sandesh] ERROR: …` exit (main())."""
 
-    help = ["sandesh projects  (list the known projects)"]
+    @property
+    def help(self):
+        """The hint naming `projects`, under the command that ran (§S2)."""
+        return [f"{_PROG} projects  (list the known projects)"]
 
 
 def _require_known(con, project):
@@ -196,7 +204,7 @@ def _usage_envelope(verb, prog, message, context):
     naming the verb's --help (and, at the top level, the valid global flags)."""
     help_ = [f"{prog} --help"]
     if verb == "sandesh":
-        help_.append("sandesh [--project <id>] [--format {human,toon,json}] <verb> ...")
+        help_.append(f"{_PROG} [--project <id>] [--format {{human,toon,json}}] <verb> ...")
     env = axi.error_envelope(verb, ValueError(message), context or {})
     env.help = help_
     return env
@@ -256,7 +264,7 @@ def _run_machine(args, fmt):
             else:
                 rc = args.fn(args) or 0
     except _UsageError as exc:
-        axi.emit(_usage_envelope(verb, f"sandesh {verb}", str(exc), context), fmt)
+        axi.emit(_usage_envelope(verb, f"{_PROG} {verb}", str(exc), context), fmt)
         return 2
     except _Failed as exc:
         rc, error, fields = exc.rc, str(exc), exc.fields
@@ -994,7 +1002,7 @@ def _tmpl(project, rest):
     """A `help[]` command template (P9): `sandesh --project <P> <rest>` — the
     project is carried forward (placeholder when unknown); message ids and
     addresses stay `<id>`/`<addr>` placeholders, never concrete values."""
-    return f"sandesh --project {project or '<project>'} {rest}"
+    return f"{_PROG} --project {project or '<project>'} {rest}"
 
 
 _SEND_TMPL = 'send --from <addr> --to <addr> --subject "<subject>"'
@@ -1797,9 +1805,20 @@ def _human_refused_envelope(prog, context):
 
 
 def main(argv=None, prog="sandesh", default_format="human"):
-    """The CLI. `prog` names the command (usage, --version); `default_format`
-    is the format when neither --format nor $SANDESH_FORMAT gives one. A
-    machine default (`sandesh-axi`) refuses `human` with an exit-2 envelope."""
+    """The CLI. `prog` names the command (usage, --version, every `help[]`
+    hint); `default_format` is the format when neither --format nor
+    $SANDESH_FORMAT gives one. A machine default (`sandesh-axi`) refuses
+    `human` with an exit-2 envelope."""
+    global _PROG
+    previous, _PROG = _PROG, prog
+    try:
+        return _main(argv, prog, default_format)
+    finally:
+        _PROG = previous            # a later call in the same process starts clean
+
+
+def _main(argv, prog, default_format):
+    """main()'s body, run with `_PROG` naming the command."""
     argv = sys.argv[1:] if argv is None else list(argv)
     # Pre-argparse format resolution so usage errors can be envelopes (§S4b).
     pre_fmt = _prescan_format(argv, default_format)
