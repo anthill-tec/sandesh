@@ -194,7 +194,7 @@ describe("AC6 — session-start probes pass timeout === CLI_TIMEOUT_MS", () => {
     // --version probe, init --check (provisioned) — no SANDESH_ADDRESS/PROJECT
     // set, so the identified-only home-view probe and arming are both skipped.
     const { fakePi, execMock, getSessionStartHandler } = makeFakePi([
-      ok("sandesh 0.4.2"),
+      ok("sandesh 0.5.0"),
       ok(""),
     ]);
     registerExtension(fakePi);
@@ -211,7 +211,7 @@ describe("AC6 — session-start probes pass timeout === CLI_TIMEOUT_MS", () => {
 
   test("the init --check pi.exec call carries timeout === CLI_TIMEOUT_MS (240000)", async () => {
     const { fakePi, execMock, getSessionStartHandler } = makeFakePi([
-      ok("sandesh 0.4.2"),
+      ok("sandesh 0.5.0"),
       ok(""),
     ]);
     registerExtension(fakePi);
@@ -372,7 +372,7 @@ describe("AC8 — __setCliTimeoutMs test seam drives every CLI call's timeout an
 
     // the --version probe and init --check calls carry timeout === 50
     const { fakePi: probePi, execMock: probeExec, getSessionStartHandler } = makeFakePi([
-      ok("sandesh 0.4.2"),
+      ok("sandesh 0.5.0"),
       ok(""),
     ]);
     registerExtension(probePi);
@@ -454,7 +454,7 @@ describe("AC6 — a killed --version probe takes the CLI-unreachable path", () =
 describe("AC6 — a killed init --check fires the provision nudge, not the provisioned path", () => {
   test("killed init --check (killed:true, code:0) after a passing version probe → the provision nudge fires", async () => {
     const { fakePi, getSessionStartHandler } = makeFakePi([
-      ok("sandesh 0.4.2"), // version probe passes
+      ok("sandesh 0.5.0"), // version probe passes
       killed(0), // init --check killed
     ]);
     registerExtension(fakePi);

@@ -18,11 +18,13 @@ pi install npm:@anthill-tec/sandesh-pi
 pi install ./integrations/pi
 ```
 
-## Prerequisite — the `sandesh` CLI (≥ 0.4.2)
+## Prerequisite — the `sandesh` CLI (≥ 0.5.0)
 
-The extension calls the `sandesh` binary — **CLI ≥ 0.4.2 is required** (the tools speak the
-`--format toon` AXI envelope; an older CLI is refused at session start with a too-old
-notice). It is resolved from `PATH`, else run on demand via
+The extension calls the `sandesh` binary — **CLI ≥ 0.5.0 is required** (the tools speak the
+`--format toon` AXI envelope, and `sandesh_report` needs the `report` verb). An older CLI
+gets a too-old warning at session start: there is no wake watcher and no ambient context,
+though the tools still run. Upgrade the CLI and the extension together.
+It is resolved from `PATH`, else run on demand via
 `uvx --from sandesh-relay[migrate] sandesh`. Install it via any of:
 
 ```bash
@@ -51,7 +53,7 @@ With both identity vars set, session start injects a ≤ 12-line **ambient statu
 address, listening state, unread count) so the agent knows its mailbox state before the
 first turn.
 
-## The tools (16)
+## The tools (17)
 
 | Tool                    | What it does                                                                     |
 | ----------------------- | -------------------------------------------------------------------------------- |
@@ -66,6 +68,7 @@ first turn.
 | `sandesh_thread`        | walk the reply chain of a message; `requester` (your own address) returns the bodies of messages you sent or received, else they are counted as `withheld` (`full` uncut). |
 | `sandesh_archive`       | archive a project (read-only, reversible; `dry_run`).                            |
 | `sandesh_unarchive`     | restore an archived project to active (`dry_run`).                               |
+| `sandesh_report`        | set (`board`), clear (`off`) or read the Crucible board a project reports to; writes need `by` = the project's own Mainline. |
 | `sandesh_search`        | FTS5 full-text search over subjects/bodies (`limit`); hits carry a `snippet`, `fields` selects columns. |
 | `sandesh_status`        | home view: address, listening, unread — plus `watcher: running\|stopped`.        |
 | `sandesh_notify_start`  | start the supervised wake watcher for an address (idempotent, one per address); returns the watcher table. A new watcher that exits within 2 s (e.g. an unregistered address) returns `ok:false` with the exit code and reason. |

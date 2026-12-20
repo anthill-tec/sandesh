@@ -12,7 +12,8 @@
  * (zero code → stdout text; non-zero → an error result surfacing stderr).
  * CR-SAN-048: the 12 verb tools return AXI/TOON envelopes; `sandesh_status`
  * (home view) and `sandesh_notify_start/status/stop` (supervised wake) join
- * them — 16 tools — plus the `/sandesh-watcher` command.
+ * them — 16 tools — plus the `/sandesh-watcher` command. CR-SAN-058 adds
+ * `sandesh_report` (the `report` lifecycle verb) — 17 tools.
  *
  * Binary resolution: the production path is unchanged — `sandesh` on PATH,
  * else `uvx --from sandesh-relay[migrate] sandesh` (CR-SAN-038). A non-empty
@@ -150,9 +151,10 @@ const MISSING_CLI_NOTICE =
   "`pipx install sandesh-relay` (or run the repo's install.sh), then ensure it is on your PATH.";
 
 /**
- * Minimum `sandesh` CLI version this extension requires (CR-SAN-032 §S3 / AC3).
+ * Minimum `sandesh` CLI version this extension requires (CR-SAN-032 §S3 / AC3;
+ * raised to 0.5.0 by CR-SAN-058 §S2 / AC3).
  */
-const MIN_CLI_VERSION: readonly [number, number, number] = [0, 4, 2];
+const MIN_CLI_VERSION: readonly [number, number, number] = [0, 5, 0];
 
 /**
  * Outdated-CLI notice (CR-SAN-032 §S3 / AC3). Surfaced once when the probe's
@@ -695,6 +697,13 @@ interface ArchiveParams {
   force?: boolean;
 }
 
+interface ReportParams {
+  project_id: string;
+  by?: string;
+  board?: string;
+  off?: boolean;
+}
+
 interface UnarchiveParams {
   project_id: string;
   by: string;
@@ -727,7 +736,7 @@ interface NotifyStopParams {
 }
 
 // ---------------------------------------------------------------------------
-// Extension entry: the 12 verb tools + sandesh_status + 3 notify tools (16)
+// Extension entry: the 13 verb tools + sandesh_status + 3 notify tools (17)
 // ---------------------------------------------------------------------------
 
 export default function registerExtension(pi: ExtensionAPI): void {
@@ -1093,6 +1102,42 @@ export default function registerExtension(pi: ExtensionAPI): void {
       const args = ["unarchive", "--project", params.project_id, "--by", params.by];
       if (params.dry_run === true) args.push("--dry-run");
       return runSandesh(pi, "unarchive", args, signal);
+    },
+  });
+
+  // sandesh_report — set, clear or read the Crucible board a project reports to.
+  pi.registerTool({
+    name: "sandesh_report",
+    label: "Sandesh: Report",
+    description:
+      "Set, clear or read the Crucible board a project reports to. With board, sets it; with off, clears it; with neither, reads it. Writes need by = the project's own Mainline; reads are open to anyone. Needs sandesh CLI >= 0.5.0.",
+    promptSnippet:
+      "Set (board), clear (off) or read the Crucible board a project reports to (writes: the project's own Mainline).",
+    parameters: Type.Object({
+      project_id: Type.String({ description: "Project id whose reporting board to set, clear or read." }),
+      by: Type.Optional(
+        Type.String({
+          description:
+            "Address performing the write (the project's own Mainline). Required by the CLI to set or clear; not needed to read.",
+        }),
+      ),
+      board: Type.Optional(
+        Type.String({
+          description: "Crucible board URL to set as the project's reporting board (e.g. http://localhost:3849).",
+        }),
+      ),
+      off: Type.Optional(
+        Type.Boolean({
+          description: "When true, clear the project's reporting board. The CLI rejects off together with board.",
+        }),
+      ),
+    }),
+    execute: async (_callId, params: ReportParams, signal) => {
+      const args = ["report", "--project", params.project_id];
+      if (params.by !== undefined) args.push("--by", params.by);
+      if (params.board !== undefined) args.push("--board", params.board);
+      if (params.off === true) args.push("--off");
+      return runSandesh(pi, "report", args, signal);
     },
   });
 

@@ -8,7 +8,7 @@
 **Design reference:** [DN-crucible-reporting](../research/DN-crucible-reporting.md) D2;
 [AGENTS.md](../../AGENTS.md) "The Pi extension"
 
-**Status:** Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
+**Status:** COMPLETED (2026-12-20) — merge approved by the owner. Pre-review: ran — its gap analysis needed a user ruling (raise the CLI gate to 0.5.0
 for every tool, with the test edits that needs); findings P1–P6 folded in. Re-scored 2 → 3. Spec approved by the owner,
 2026-12-20.
 
@@ -100,6 +100,9 @@ other verb has. The extension stays a thin translator: the CLI owns every rule.
   (`0.4.3`) reverses from "armed" to "too-old". Every non-boundary case is kept.
 - **Docs pins**: `docs.test.ts`'s "names the raised 0.4.2 minimum CLI version" pins (README and
   the USER_GUIDE Pi section) name `0.5.0`.
+
+- **`uvx_provision.test.ts` "AC3-regression-a"** (owner ruling, 2026-12-20, found in cycle
+  281): its too-old notice pin names `0.5.0` instead of `0.4.2`.
 
 Any other existing test that needs an edit is escalated.
 

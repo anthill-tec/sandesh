@@ -22,7 +22,7 @@ import * as path from "path";
 const README_PATH = path.join(__dirname, "..", "README.md");
 const USER_GUIDE_PATH = path.join(__dirname, "..", "..", "..", "docs", "USER_GUIDE.md");
 
-/** The extension's 16 registered tool names (index.ts `name: "sandesh_..."`). */
+/** The extension's 17 registered tool names (index.ts `name: "sandesh_..."`). */
 const TOOL_NAMES = [
   "sandesh_setup",
   "sandesh_register",
@@ -40,6 +40,7 @@ const TOOL_NAMES = [
   "sandesh_notify_start",
   "sandesh_notify_status",
   "sandesh_notify_stop",
+  "sandesh_report", // CR-SAN-058
 ];
 
 /** Slice out the "## For Pi extension users" section (up to the next level-2 heading). */
@@ -57,7 +58,7 @@ function extractPiSection(markdown: string): string {
 describe("integrations/pi/README.md — tool table (CR-SAN-048 §S6)", () => {
   const readme = fs.readFileSync(README_PATH, "utf-8");
 
-  test("mentions all 16 registered tool names", () => {
+  test("mentions all 17 registered tool names", () => {
     const missing = TOOL_NAMES.filter((name) => !readme.includes(name));
     expect(missing).toEqual([]);
   });
@@ -75,11 +76,59 @@ describe("integrations/pi/README.md — tool table (CR-SAN-048 §S6)", () => {
   });
 });
 
-describe("integrations/pi/README.md — CLI minimum version (CR-SAN-054 §S6/AC11)", () => {
+describe("integrations/pi/README.md — CLI minimum version (CR-SAN-054 §S6/AC11, raised by CR-SAN-058 §S3)", () => {
   const readme = fs.readFileSync(README_PATH, "utf-8");
 
-  test("names the raised 0.4.2 minimum CLI version", () => {
-    expect(readme).toContain("0.4.2");
+  test("names the raised 0.5.0 minimum CLI version", () => {
+    expect(readme).toContain("0.5.0");
+  });
+});
+
+/** Slice out a level-2 section by its heading prefix: [heading line, body up to the next level-2 heading]. */
+function extractSectionByPrefix(markdown: string, prefix: string): [string, string] {
+  const start = markdown.indexOf(`\n${prefix}`);
+  if (start === -1) throw new Error(`markdown is missing a '${prefix}' heading`);
+  const fromHeading = markdown.slice(start + 1);
+  const headingEnd = fromHeading.indexOf("\n");
+  const heading = fromHeading.slice(0, headingEnd);
+  const rest = fromHeading.slice(headingEnd);
+  const next = rest.search(/\n## /);
+  return [heading, next === -1 ? rest : rest.slice(0, next)];
+}
+
+/** True when one sentence says to upgrade the CLI and the extension together. */
+function saysUpgradeTogether(text: string): boolean {
+  return text
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+(?=[A-Z*>`])/)
+    .some((sentence) => /upgrade/i.test(sentence) && /\bCLI\b/.test(sentence) && /extension/i.test(sentence) && /together/i.test(sentence));
+}
+
+describe("integrations/pi/README.md — the sandesh_report tool and the 0.5.0 minimum (CR-SAN-058 §S3, AC5)", () => {
+  const readme = fs.readFileSync(README_PATH, "utf-8");
+  const [prereqHeading, prereqBody] = extractSectionByPrefix(readme, "## Prerequisite");
+
+  test("the tool table has exactly one sandesh_report row", () => {
+    const rows = readme.split("\n").filter((line) => line.startsWith("| `sandesh_report`"));
+    expect(rows.length).toBe(1);
+  });
+
+  test("the tools heading states the count 17", () => {
+    const heading = readme.split("\n").find((line) => line.startsWith("## The tools"));
+    expect(heading).toBe("## The tools (17)");
+  });
+
+  test("the prerequisite heading names the 0.5.0 minimum, not 0.4.2", () => {
+    expect(prereqHeading).toContain("0.5.0");
+    expect(prereqHeading).not.toContain("0.4.2");
+  });
+
+  test("the prerequisite text names the 0.5.0 minimum", () => {
+    expect(prereqBody).toContain("0.5.0");
+  });
+
+  test("the prerequisite text says to upgrade the CLI and the extension together", () => {
+    expect(saysUpgradeTogether(prereqBody)).toBe(true);
   });
 });
 
@@ -118,8 +167,12 @@ describe("docs/USER_GUIDE.md §Pi — 0.4.0 arming behaviour change (CR-SAN-048 
     expect(piSection).toContain("0.4.0");
   });
 
-  test("names the raised 0.4.2 minimum CLI version (CR-SAN-054 §S6/AC11)", () => {
-    expect(piSection).toContain("0.4.2");
+  test("names the raised 0.5.0 minimum CLI version (CR-SAN-054 §S6/AC11, raised by CR-SAN-058 §S3)", () => {
+    expect(piSection).toContain("0.5.0");
+  });
+
+  test("says to upgrade the CLI and the extension together (CR-SAN-058 §S3)", () => {
+    expect(saysUpgradeTogether(piSection)).toBe(true);
   });
 });
 

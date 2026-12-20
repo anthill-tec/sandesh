@@ -39,6 +39,14 @@ The owner's rulings for any agent working here. They bind as written.
   chores, committed as `chore(ci|release): …`. Never a CR, a Crucible cycle, a RED/GREEN agent,
   or a unit test pinning release or CI config.
 - Work outside an open CR starts only once that CR is closed, or under a cycle in its plan.
+- An approved spec is the orchestrator's mandate (owner ruling, 2026-12-20). Within it the
+  orchestrator decides and records in the spec, without asking: an edit to an existing test that
+  follows from the approved change and keeps that test's intent (a moved count, version, newest
+  migration or table set; a fixture made truly what it claims); a wording fix to an AC that keeps
+  its intent; a FIX cycle for a defect in the CR's own tests or code, including a coverage gap.
+  It also fixes the VERIFY and pre-review findings that serve the spec's goals, and settles any
+  revision that keeps to them. It escalates only a revision that would go against the feature's
+  designed goals. The merge sign-off stays the owner's.
 
 **Agents.**
 
